@@ -44,6 +44,7 @@ bm.PRODUCT = "SKYWAVE"
 FOOTER = "SKYWAVE"
 
 SRC = open(os.path.join(PLUG, "src", "Skywave.cpp"), encoding="utf-8").read()
+NET = open(os.path.join(PLUG, "src", "net.h"), encoding="utf-8").read()
 CLEAN_H = open(os.path.join(PLUG, "src", "clean.h"), encoding="utf-8").read()
 README = open(os.path.join(PLUG, "README.md"), encoding="utf-8").read()
 MAKE_SKIN = open(os.path.join(PLUG, "make_skin.py"), encoding="utf-8").read()
@@ -121,6 +122,7 @@ LIST_DATE = list_date()
 LIVE_MAX = src_num(r"kLiveMax = (\d+)", cast=int)
 LIVE_FRESH = src_num(r"kLiveFresh = std::chrono::minutes\((\d+)\)", cast=int)
 IDLE_MIN = src_num(r"kIdle = std::chrono::minutes\((\d+)\)", cast=int)
+HAND_IDLE_H = src_num(r"kHandIdle = std::chrono::hours\((\d+)\)", cast=int)
 SCOPE_IDLE = src_num(r"kScopeIdle = std::chrono::minutes\((\d+)\)", cast=int)
 SESSION_S = src_num(r"kSessionEnded = seconds\((\d+)\)", cast=int)
 MAX_TRIES = src_num(r"kMaxTries = (\d+)", cast=int)
@@ -460,8 +462,9 @@ def page_reading(c, pno, ptotal):
         "Most receivers have three waterfalls for eight listeners. Skywave opens one only while the scope is in use: "
         "turning SPAN, SCALE, SEEK or LABEL, tapping a bar, a Live sweep, or fetching the receiver's labels for LIST "
         "or DIG; until then PEAK reads 'turn SPAN to start the scope', and the first rows take a few seconds. If the "
-        "receiver's waterfalls are all in use, PEAK reads 'no waterfall slot: try later'; it asks again after a "
-        "minute, or after 15 s if you turn SPAN. SEEK "
+        "receiver's waterfalls are all in use, PEAK reads 'no waterfall slot: try later'. On a KiwiSDR the "
+        "waterfall goes with the audio slot, so it is not asked for again until the audio reconnects: POWER off and "
+        "on, or another receiver. SEEK "
         "just after a Live sweep steps through the sweep and leaves the waterfall closed. "
         f"After {SCOPE_IDLE} minutes without any of these it stops sending, parked as a browser's waterfall turned "
         "off (closing it would end the audio too), and it closes with the audio when Listen goes off or the receiver "
@@ -578,17 +581,20 @@ def page_guest(c, pno, ptotal):
         "Every KiwiSDR is a volunteer's hardware with a few listening slots. Skywave behaves like a considerate "
         "listener:"), CW, leading=12.5)
     y = bullets(c, y - 2, [
-        "It takes one slot and says what it is: skywave-mpc, with a link to databurn.org/mpc. It leaves out of the list "
-        "the receivers whose owners allow only web browsers.",
+        "It takes one slot per instance and says what it is: skywave-mpc, with a link to its GitHub page. It leaves out "
+        "of the list the receivers whose owners allow only web browsers, and those whose owners asked to be left out.",
+        "It asks for compressed audio, as a browser does, unless you turn HI-FI on.",
         f"A receiver that ends the session after {SESSION_S} s or more on air, or says a time limit was reached, is not "
-        "called again until you switch Listen off and on. Busy, password-only and down receivers are treated the same.",
+        "called again until you switch Listen off and on ('line lost: POWER off/on' when the receiver gave no reason: "
+        "it may have been your network). Busy, password-only and down receivers are treated the same.",
         f"A call that fails waits {', '.join(str(w) for w in waits[:-1])}, then {waits[-1]} s before the next, and gives "
         f"up after {MAX_TRIES}.",
         "Turning RECEIVER does not call every receiver it passes: it waits for the knob to rest a second.",
         "A Live sweep is one waterfall for a few seconds, of the receiver you are on, made when you ask (Live, DIG, "
         "PAGE UP), at most once a minute. Skywave never sweeps receivers you are not listening to.",
-        f"Listen switches itself off after {IDLE_MIN} minutes in which nothing was touched, and a project always opens "
-        "with Listen off: a slot is only taken by a hand.",
+        f"Listen switches itself off after {IDLE_MIN} minutes in which nothing was touched, or {HAND_IDLE_H} hours "
+        "without a tap (automation turning knobs does not count), and a project always opens with Listen off: a slot "
+        "is only taken by a hand.",
         f"The scope's waterfall is parked after {SCOPE_IDLE} minutes unused.",
     ], leading=12.5)
     y = bm.note_box(c, M, y - 8, CW, "PLEASE", (
@@ -639,6 +645,7 @@ CONTROL_TEXT = {
     "Step": "how far TUNE moves a click",
     "Tune": "the tuning knob: a STEP a click of the data wheel",
     "Scale": "how the scope's bars and waterfall are scaled",
+    "Hi-Fi": "off: the receiver's compressed audio; on: its full 16-bit, four times the data",
 }
 
 
@@ -736,7 +743,7 @@ def page_limits(c, pno, ptotal):
     y = fig_head(c, y, "SOURCES AND CREDITS")
     for s in SOURCES:
         y = bm.para(c, M, y, s, CW, size=8.6, leading=11.5) - 4
-    y = bm.para(c, M, y - 6, "Skywave is MIT licensed; LICENSE carries the SDK's notice too.", CW, size=8.6, leading=11.5)
+    y = bm.para(c, M, y - 6, "Skywave is MIT licensed (LICENSE); the SDK framework compiled into it is under its own MIT licence (NOTICE).", CW, size=8.6, leading=11.5)
     bm.draw_footer(c, pno, ptotal, FOOTER)
 
 
@@ -782,7 +789,7 @@ def verify_claims():
     assert SEEK_DB == 15 and BAR_DB == 8 and LAMP_DB == 10
     assert len(SPANS) == 10 and SPANS[0] == "2 kHz" and SPANS[-1] == "938 kHz" and SPAN_DEFAULT == "59 kHz"
     assert SCOPE_IDLE == 5 and "some stop at 11, 15 kHz" in SRC
-    assert "kWfAskAgain = std::chrono::seconds(15)" in SRC and SRC.count("wfRetryAt_ = now + seconds(60);") == 2
+    assert "wfRetryAt_ = Clock::time_point::max();" in SRC and "wfRetryAt_ = Clock::now();" in SRC, "refused until the audio reconnects"
     assert 'kNoSlot = "no waterfall slot: try later"' in SRC
     assert "Most receivers have three waterfalls for eight" in SRC and "15000.17 kHz" in README
     # clean
@@ -802,14 +809,15 @@ def verify_claims():
     assert 'base + " " + std::to_string(k) + ".wav"' in SRC
     assert int((1 << RING_BITS) / 44100.0) == 47 and "47 s at 44.1 kHz" in SRC
     # being a guest
-    assert "SET ident_user=skywave-mpc" in SRC and "databurn.org/mpc" in SRC
+    assert "SET ident_user=skywave-mpc" in SRC and "github.com/hed0rah/skywave-mpc" in NET
+    assert 'hifi ? "SET compression=0" : "SET compression=1"' in SRC and BY["Hi-Fi"]["default"] == 0
     assert SESSION_S == 30 and MAX_TRIES == 5 and [5 << k for k in range(MAX_TRIES - 1)] == [5, 10, 20, 40]
-    assert "now - keySince >= seconds(1)" in SRC and IDLE_MIN == 30
+    assert "now - keySince >= seconds(1)" in SRC and IDLE_MIN == 30 and HAND_IDLE_H == 2
     assert BUFFER_S == 0.35 and "3 * 24 * 3600" in SRC and "every six hours" in README
     # controls
     cs = controls()
     assert [p["name"] for p in cs] == list(CONTROL_TEXT), set(p["name"] for p in cs) ^ set(CONTROL_TEXT)
-    assert len(cs) == 33 and len(PARAMS) == 892, (len(cs), len(PARAMS))
+    assert len(cs) == 34 and len(PARAMS) == 893, (len(cs), len(PARAMS))
     for p in cs:
         param_range(p)
     print(f"claims: ok ({len(RX)} receivers, {len(ST)} presets, {len(cs)} controls of {len(PARAMS)} parameters)")

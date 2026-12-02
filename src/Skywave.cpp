@@ -265,11 +265,11 @@ public:
                   kPassLo, kPassHi, kBlanking, kNotching, kRemoved,
                   kList, kScroll, kPageUp, kPageDown, kBack, kDig, kRow0, kLamp = kRow0 + 8, kWheel,
                   kStep, kTune, kTunePos, kScale, kScopePassLo, kScopePassHi, kPeak, kWf0,
-                  kNumParams = kWf0 + 12 * 64 };
+                  kHiFi = kWf0 + 12 * 64, kNumParams };
     static constexpr int kBins = 64;                          // the scope's bars
     static constexpr int kWfRows = 12, kWfCols = kBins;       // the waterfall under them, the newest row on top
     static constexpr int kWfLevels = 12;                      // its cells' shades, the film strip's frames
-    static_assert(kNumParams == kWf0 + kWfRows * kWfCols, "a parameter for every waterfall cell");
+    static_assert(kHiFi == kWf0 + kWfRows * kWfCols, "a parameter for every waterfall cell");
     static constexpr int kWheelMid = 16;
     static constexpr int kRows = 8;                           // the list page's rows
     enum ListKind { kListStations, kListLabels, kListReceivers, kListLive };
@@ -287,7 +287,7 @@ public:
         i.name = "Skywave";
         i.vendor = "databurn";
         i.uniqueId = MPC_FOURCC('d', 'b', 'S', 'k');   // == "uid" in plugin.json
-        i.version = 602;   // 0.6.2
+        i.version = 603;   // 0.6.3
         i.isInstrument = true;
         i.numInputs = 0;
         i.numOutputs = 2;
@@ -376,6 +376,8 @@ public:
             for (int c = 0; c < kWfCols; ++c)
                 readout(floatParam(("wf" + std::to_string(r) + "_" + std::to_string(c)).c_str(),
                                    ("WF " + std::to_string(r + 1) + "." + std::to_string(c + 1)).c_str(), 0.0f, 1.0f, 0.0f, "", 2));
+        // the receiver's 16-bit audio, about 192 kbit/s; off, its ADPCM, a quarter of that, as a browser takes
+        addParam(boolParam("hifi", "Hi-Fi", false));
         if (numParams() != kNumParams) mpc::log("skywave: parameter count mismatch");
 
         srcRing_.assign((size_t)kSrcLen, 0.0f);
@@ -387,8 +389,8 @@ public:
         worker_ = std::thread([this] { run(); });
     }
 
-    // Closing waits for the threads; their calls give up within 100 ms of quit_. A name lookup
-    // (getaddrinfo) cannot be cut short, so a dead DNS can still hold it for its own timeout.
+    // Closing waits for the threads; their calls give up within 100 ms of quit_, a name lookup included
+    // (net.h leaves it running on a thread of its own).
     ~Skywave() override
     {
         quit_.store(true);
@@ -578,8 +580,8 @@ private:
     static constexpr int kMaxTries = 5;      // failed calls in a row before giving up on a receiver
     static constexpr auto kSessionEnded = seconds(30);   // on air this long and dropped: the receiver ended it
     static constexpr auto kIdle = std::chrono::minutes(30);
+    static constexpr auto kHandIdle = std::chrono::hours(2);   // automation moves knobs too: a tap is a hand
     static constexpr auto kScopeIdle = std::chrono::minutes(5);
-    static constexpr auto kWfAskAgain = std::chrono::seconds(15);   // a refused waterfall, asked again on a turn
 
     static float dbToGain(float db) { return std::pow(10.0f, db / 20.0f); }
     static double dialKHz(int mhz, float khz, float fine) { return mhz * 1000.0 + khz + fine; }
@@ -724,13 +726,15 @@ private:
         if (!l.empty()) publish(std::move(l));
     }
 
-    // fetch_list.py's "// list epoch: N" line, within three days of the clock
-    static bool recentList(const std::string& body)
+    // fetch_list.py's "// list epoch: N" line, within three days of the server's clock (its Date
+    // header; the MPC's own clock when it sent none): an MPC with the wrong date still takes the mirror
+    static bool recentList(const std::string& body, long long serverNow)
     {
         const size_t p = body.find("// list epoch: ");
         if (p == std::string::npos || p > 1024) return false;
         const long long at = std::atoll(body.c_str() + p + 15);
-        return at > 0 && std::llabs((long long)std::time(nullptr) - at) < 3 * 24 * 3600;
+        const long long now = serverNow > 0 ? serverNow : (long long)std::time(nullptr);
+        return at > 0 && std::llabs(now - at) < 3 * 24 * 3600;
     }
 
     // the list, at most once a day: it changes slowly
@@ -744,7 +748,8 @@ private:
         // its regeneration stopped three days ago; else the full list from the volunteer's server
         std::string body;
         std::vector<kiwi::Receiver> l;
-        if (net::httpGet("http://databurn.org/mpc/receivers.js", body, 2u << 20, 8000, &quit_) && recentList(body)) l = kiwi::parse(body);
+        long long served = 0;
+        if (net::httpGet("http://databurn.org/mpc/receivers.js", body, 2u << 20, 8000, &quit_, &served) && recentList(body, served)) l = kiwi::parse(body);
         if (quit_.load()) return;
         if (l.size() < 50)
         {
@@ -852,7 +857,6 @@ private:
     void wantScope(Clock::time_point now)
     {
         scopeUntil_ = now + kScopeIdle;
-        wfRetryAt_ = std::min(wfRetryAt_, wfRefusedAt_ + kWfAskAgain);   // a hand on the scope asks again sooner
         if (surveyOn_) surveyWas_ = scopeUntil_;             // still wanted once the sweep is done
     }
 
@@ -890,6 +894,19 @@ private:
         wfOpen_ = wfReady_ = wfParked_ = false;
         if (!haveLabels()) labelsAsked_ = false;            // closed before they came: ask again next time
         dropBars();
+    }
+
+    // The receiver gave this listener no waterfall. On a Kiwi the waterfall goes with the audio
+    // channel, so asking again changes nothing until the audio reconnects (connect() clears it).
+    void noWaterfall(Clock::time_point now)
+    {
+        wfRetryAt_ = Clock::time_point::max();
+        wfRefusedAt_ = now;
+        scopeUntil_ = now;                                   // nor reopened by itself after a reconnect: a hand asks
+        noWf_.store(true);
+        setPeak(kNoSlot);
+        setStatus(surveyOn_ ? "no waterfall slot: try another" : "no waterfall slot: scope off");
+        if (surveyOn_) abortSurvey();
     }
 
     void dropBars()
@@ -939,16 +956,8 @@ private:
         if (const int res = wfResult_.exchange(0))           // the call came back
         {
             if (wfOpener_.joinable()) wfOpener_.join();
-            if (res == 1) { wfOpen_ = true; lastWfKeepalive_ = now; noWf_.store(false); }
-            else
-            {
-                wfRetryAt_ = now + seconds(60);
-                wfRefusedAt_ = now;
-                noWf_.store(true);
-                setPeak(kNoSlot);
-                setStatus(surveyOn_ ? "no waterfall slot: try another" : "no waterfall slot: scope off");
-                if (surveyOn_) abortSurvey();
-            }
+            if (res == 1) { wfOpen_ = true; wfOpenedAt_ = lastWfKeepalive_ = now; noWf_.store(false); }
+            else noWaterfall(now);
         }
         if (!wfOpen_)
         {
@@ -962,10 +971,9 @@ private:
             const int r = wf_.receive(m);
             if (r < 0)
             {
-                // refused before it began: no slot; ended later: the receiver's doing. Either way, wait
-                if (!wfReady_) { wfRetryAt_ = now + seconds(60); noWf_.store(true); setStatus(surveyOn_ ? "no waterfall slot: try another" : "no waterfall slot: scope off"); }
-                else wfRetryAt_ = now + seconds(30);
-                wfRefusedAt_ = now;
+                // refused before it began: no slot; ended later: the receiver's doing, asked again in 30 s
+                if (!wfReady_) noWaterfall(now);
+                else { wfRetryAt_ = now + seconds(30); wfRefusedAt_ = now; }
                 closeScope();
                 return;
             }
@@ -973,7 +981,11 @@ private:
             if (m.size() > 4 && m[0] == 'M' && m[1] == 'S' && m[2] == 'G') wfMessage(std::string(m.begin() + 4, m.end()));
             else if (m.size() > 16 && m[0] == 'W' && m[1] == '/' && m[2] == 'F') wfRow(m, now);
         }
-        if (!wfReady_) return;
+        if (!wfReady_)
+        {
+            if (now - wfOpenedAt_ >= seconds(5)) { noWaterfall(now); closeScope(); }   // open, but no wf_setup: none given
+            return;
+        }
         if (now - lastWfKeepalive_ >= seconds(1)) { wf_.sendText("SET keepalive"); lastWfKeepalive_ = now; }
         if (now >= scopeUntil_ && !wfParked_)                // unused: no rows, the slot kept
         {
@@ -1115,6 +1127,7 @@ private:
         for (int b = 0; b < kBins; ++b)
         {
             barDb_[b] = std::max((double)sliceDb_[b], barDb_[b] - fall);
+            if (binsLive_ && std::fabs(get(kBin0 + b) - binWritten_[b]) > 0.08f) continue;   // tapped: touchedBar's, not ours to redraw
             const float y = (float)scaled(barDb_[b]);
             if (std::fabs(y - get(kBin0 + b)) >= 0.02f) { set(kBin0 + b, y); notifyHostParameterChanged(kBin0 + b); }
             binWritten_[b] = get(kBin0 + b);
@@ -1447,7 +1460,7 @@ private:
         if (surveyOn_ || !connected_.load() || !onAir_) return;
         surveyTriedFor_ = rxKey();
         surveyTriedAt_ = now;
-        if (now < wfRetryAt_)                                // refused or dropped a moment ago: not again yet
+        if (now < wfRetryAt_)                                // refused, or dropped a moment ago: not again yet
         {
             liveState_.store(kLiveNoSlot);
             bumpLive();
@@ -2248,6 +2261,15 @@ private:
         }
     }
 
+    // Hi-Fi: 16-bit PCM; else the receiver's IMA ADPCM, a quarter of the data
+    void compression()
+    {
+        const int hifi = getBool(kHiFi) ? 1 : 0;
+        if (hifi == hifiSent_) return;
+        ws_.sendText(hifi ? "SET compression=0" : "SET compression=1");
+        hifiSent_ = hifi;
+    }
+
     void agc()
     {
         const int a = std::clamp(getInt(kAgc), 0, 3), gain = (int)std::lround(get(kGain));
@@ -2272,6 +2294,12 @@ private:
         setStatus(why);
     }
 
+    static bool sameHost(const std::string& a, const std::string& b)
+    {
+        return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(),
+                                                  [](char x, char y) { return std::tolower((unsigned char)x) == std::tolower((unsigned char)y); });
+    }
+
     // 0 on the line, else what net reports: an HTTP status, -1 no answer, -2 name not found
     int connect()
     {
@@ -2282,7 +2310,8 @@ private:
         ts_ = std::to_string((long long)std::time(nullptr));
         const std::string path = "/" + ts_ + "/SND";
         int r = ws_.connect(host, port, path, 5000, rh, rp);
-        if (r >= 300 && r < 400 && !rh.empty())   // the kiwisdr.com proxy redirects to the Kiwi's own port
+        // the kiwisdr.com proxy redirects to the Kiwi's own port on the same name; another host is not followed
+        if (r >= 300 && r < 400 && !rh.empty() && sameHost(rh, host))
         {
             host = rh;
             port = rp ? rp : port;
@@ -2317,7 +2346,8 @@ private:
         adpcm_.reset();
         chain_.reset();
         tunedKHz_ = -1.0;
-        tunedMode_ = tunedLo_ = tunedHi_ = agcSent_ = gainSent_ = -1;
+        tunedMode_ = tunedLo_ = tunedHi_ = agcSent_ = gainSent_ = hifiSent_ = -1;
+        wasAdpcm_ = false;
         outside_ = false;
         idleLimit_ = dayLimit_ = 0;
         kicked_ = false;
@@ -2350,12 +2380,15 @@ private:
     // limit, an admin, a preemption): it is not called again. Early on it is the network: back off.
     void lost(const std::string& what, const std::string& key, Clock::time_point now)
     {
-        const bool ended = kicked_ || (onAir_ && now - onAirSince_ >= kSessionEnded);
+        // a waterfall refused or ended a moment ago can take the audio with it: no session ended
+        const bool wfJust = wfRefusedAt_ != Clock::time_point{} && now - wfRefusedAt_ < seconds(5);
+        const bool ended = !wfJust && (kicked_ || (onAir_ && now - onAirSince_ >= kSessionEnded));
         const auto mins = std::chrono::duration_cast<std::chrono::minutes>(now - onAirSince_).count();
         disconnect(what);
         if (!ended) { callFailed(what, key, now); return; }
         blockedHost_ = key;
-        if (dayLimit_ > 0 && mins + 1 >= dayLimit_) setStatus("day limit (" + std::to_string(dayLimit_) + " min) used up");
+        if (!kicked_) setStatus("line lost: POWER off/on");   // the receiver, or the network: no telling
+        else if (dayLimit_ > 0 && mins + 1 >= dayLimit_) setStatus("day limit (" + std::to_string(dayLimit_) + " min) used up");
         else if (idleLimit_ > 0) setStatus("idle limit (" + std::to_string(idleLimit_) + " min) ended it");
         else setStatus("the receiver ended the session");
     }
@@ -2383,7 +2416,7 @@ private:
                     srcRate_.store(rate);
                     haveRate_ = true;
                     ws_.sendText("SET squelch=0 max=0");
-                    ws_.sendText("SET compression=0");
+                    compression();
                     agc();
                     ws_.sendText("SET ident_user=skywave-mpc");
                     tune();
@@ -2428,6 +2461,9 @@ private:
             };
             if (flags & 0x08) return;                       // IQ: not asked for
             smeterDbm_ = ((m[8] << 8) | m[9]) * 0.1 - 127.0;     // big-endian, tenths of a dB above -127 dBm
+            // the Kiwi starts its encoder afresh when compression goes on, and so does this decoder
+            if ((flags & 0x10) && !wasAdpcm_) adpcm_.reset();
+            wasAdpcm_ = (flags & 0x10) != 0;
             if (flags & 0x10) for (size_t i = 0; i < n; ++i) { push(adpcm_.decode(d[i] & 15)); push(adpcm_.decode(d[i] >> 4)); }
             else for (size_t i = 0; i + 1 < n; i += 2) push((int16_t)((d[i] << 8) | d[i + 1]));
             srcW_.store(w, std::memory_order_release);
@@ -2652,18 +2688,23 @@ private:
         return true;
     }
 
-    void touched(Clock::time_point now) { lastTouch_ = now; }
+    // a tap: a hand, for certain
+    void touched(Clock::time_point now) { lastTouch_ = lastHand_ = now; }
 
-    // anything the user can turn, as it was last time round: a difference is a touch
+    // anything the user can turn, as it was last time round: a difference is a touch, though it may be
+    // automation; Listen switched is a hand
     void watchTouches(Clock::time_point now)
     {
-        static const int kWatch[] = {kLevel, kListen, kRegion, kReceiver, kMHz, kKHz, kFine, kMode, kGrabLen, kSeekBy, kSpan,
-                                     kBandwidth, kShift, kAgc, kGain, kBlanker, kNotch, kDenoise, kList, kScroll, kStep, kScale};
+        static const int kWatch[] = {kListen, kLevel, kRegion, kReceiver, kMHz, kKHz, kFine, kMode, kGrabLen, kSeekBy, kSpan,
+                                     kBandwidth, kShift, kAgc, kGain, kBlanker, kNotch, kDenoise, kList, kScroll, kStep, kScale, kHiFi};
         static_assert(sizeof(kWatch) / sizeof(kWatch[0]) == sizeof(watched_) / sizeof(watched_[0]), "one remembered value each");
-        bool changed = false;
         for (size_t k = 0; k < sizeof(kWatch) / sizeof(kWatch[0]); ++k)
-            if (get(kWatch[k]) != watched_[k]) { watched_[k] = get(kWatch[k]); changed = true; }
-        if (changed) touched(now);
+            if (get(kWatch[k]) != watched_[k])
+            {
+                watched_[k] = get(kWatch[k]);
+                lastTouch_ = now;
+                if (k == 0) lastHand_ = now;
+            }
     }
 
     void run()
@@ -2696,7 +2737,7 @@ private:
         rng_.seed((unsigned)std::time(nullptr));
         uint64_t lastBlocks = 0;
         auto lastProcess = Clock::now(), keySince = lastProcess;
-        lastTouch_ = lastProcess;
+        lastTouch_ = lastHand_ = lastProcess;
         std::string rxKey, pendingKey;
         while (!quit_.load())
         {
@@ -2776,12 +2817,13 @@ private:
             history(key, now);
             listView(now);
             const bool listenOn = getBool(kListen);
-            if (listenOn && now - lastTouch_ > kIdle)        // nobody here: give the slot back
+            if (listenOn && (now - lastTouch_ > kIdle || now - lastHand_ > kHandIdle))   // nobody here: give the slot back
             {
+                const char* why = now - lastTouch_ > kIdle ? "30 min untouched: power off" : "2 h without a tap: power off";
                 set(kListen, 0.0f);
                 notifyHostParameterChanged(kListen);
-                if (connected_) disconnect("30 min untouched: power off", kLinkOff);
-                else setStatus("30 min untouched: power off");
+                if (connected_) disconnect(why, kLinkOff);
+                else setStatus(why);
                 continue;
             }
             const bool listen = listenOn && alive && have;
@@ -2819,7 +2861,7 @@ private:
                     const auto t = Clock::now();
                     if (onAir_ && fails_ > 0 && t - onAirSince_ >= kSessionEnded) fails_ = 0;   // a good session forgives
                     scope(t);
-                    if (haveRate_) { tune(); agc(); }
+                    if (haveRate_) { tune(); agc(); compression(); }
                     if (t - lastKeepalive_ >= seconds(1)) { ws_.sendText("SET keepalive"); lastKeepalive_ = t; }
                     if (t - lastAudio_ > seconds(10)) lost("no audio", key, t);
                 }
@@ -2871,7 +2913,7 @@ private:
     std::array<std::array<uint8_t, kWfCols>, kWfRows> wfHist_{};   // the waterfall's shades, the newest row first
     std::array<int, kWfCols> wfSlice_{};                   // the loudest of each column since the last row; -1 none
     double wfHistSpan_ = 0.0, wfHistStart_ = 0.0;          // where the history was drawn
-    Clock::time_point lastWfKeepalive_{}, scopeUntil_{}, wfRetryAt_{}, wfRefusedAt_{}, lastBins_{}, lastWfPush_{}, lastRow_{};
+    Clock::time_point lastWfKeepalive_{}, wfOpenedAt_{}, scopeUntil_{}, wfRetryAt_{}, wfRefusedAt_{}, lastBins_{}, lastWfPush_{}, lastRow_{};
     int pendingSeek_ = 0;
     bool pendingLabel_ = false;
     Clock::time_point pendingUntil_{};
@@ -2891,8 +2933,8 @@ private:
     kiwi::Receiver rx_;
     int link_ = kLinkOff;
     double smeterDbm_ = -127.0, signal_ = 0.0;
-    Clock::time_point lastReadout_{}, lastTouch_{}, retryAt_{}, onAirSince_{}, lastBlank_{};
-    float watched_[22] = {};
+    Clock::time_point lastReadout_{}, lastTouch_{}, lastHand_{}, retryAt_{}, onAirSince_{}, lastBlank_{};
+    float watched_[23] = {};
     Adpcm adpcm_;
     clean::Chain chain_;
     unsigned firedSeen_ = 0;
@@ -2902,7 +2944,8 @@ private:
     int idleLimit_ = 0, dayLimit_ = 0;   // the owner's: minutes untouched, minutes a day per listener
     int fails_ = 0;
     double tunedKHz_ = -1.0;
-    int tunedMode_ = -1, tunedLo_ = -1, tunedHi_ = -1, agcSent_ = -1, gainSent_ = -1;
+    int tunedMode_ = -1, tunedLo_ = -1, tunedHi_ = -1, agcSent_ = -1, gainSent_ = -1, hifiSent_ = -1;
+    bool wasAdpcm_ = false;                                // the last SND frame was ADPCM
     std::vector<std::string> msgSeen_;
     // the list page, as last drawn
     int viewKind_ = -1, viewCat_ = -1, viewRegion_ = -1, viewN_ = -1, viewCur_ = -2;

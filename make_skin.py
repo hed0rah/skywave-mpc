@@ -22,6 +22,7 @@ The moving parts are the MPC's own widgets bound to read-out parameters the plug
 slider's revealed image is the meter, indicators are the tiles, the waterfall's cells are film strips.
 
     python make_skin.py <ne_50m_land.geojson>   # after a build has written build/params.json; then build again
+    python make_skin.py                         # the same, keeping the map panel already in skins/
 
 The land is Natural Earth's 1:50m land polygons (public domain, naturalearthdata.com); the
 receiver dots come from Content/receivers.js. Layout, TUI pieces and Barlow lettering (SIL OFL)
@@ -62,6 +63,7 @@ LAMP = ROW0 + ROWS                         # the SIGNAL lamp: something over the
 WHEEL = LAMP + 1                           # the data wheel's jog: a row a step
 (STEP, TUNE, TUNEPOS, SCALE, SPASSLO, SPASSHI, PEAK, WF0) = range(WHEEL + 1, WHEEL + 9)
 WF_ROWS, WF_COLS, WF_LEVELS = 12, BINS, 12
+HIFI = WF0 + WF_ROWS * WF_COLS             # the receiver's 16-bit audio, or its ADPCM
 KNOB2 = 96                                 # this panel's knobs; skinkit's are 80
 VFO = 132                                  # the tuning knob
 
@@ -128,8 +130,8 @@ TILES2 = [(1128 + k * TILE_W, 252) for k in range(2)]   # BLANK, NOTCH
 INFO3 = (24, 338, 964, 66)
 CLEAN_KEYS = {GRAB: (1008, 345, KEY_W, 52), BACK: (1092, 345, KEY_W, 52), DIG: (1176, 345, KEY_W, 52)}
 CLEAN_BLOCKS = [
-    ("PASSBAND", [("plate", BANDWIDTH, 150), ("knobBi", SHIFT, 96), ("plate", MODE, 150)]),
-    ("NOISE", [("knob", BLANKER, 96), ("plate", NOTCH, 150), ("knob", DENOISE, 96)]),
+    ("PASSBAND", [("plate", BANDWIDTH, 120), ("knobBi", SHIFT, 96), ("plate", MODE, 104), ("plate", HIFI, 96)]),
+    ("NOISE", [("knob", BLANKER, 96), ("plate", NOTCH, 120), ("knob", DENOISE, 96)]),
     ("RECEIVER", [("plate", AGC, 150), ("knob", GAIN, 96), ("listen", LISTEN, 88), ("knob", LEVEL, 96)]),
 ]
 
@@ -864,6 +866,7 @@ HELP = [
         (BANDWIDTH, "BANDWIDTH", "narrow, normal, wide"),
         (SHIFT, "SHIFT", "slide the passband up or down"),
         (MODE, "MODE", "AM broadcast, USB/LSB voice, CW"),
+        (HIFI, "HI-FI", "full 16-bit audio, 4x the data"),
         (BLANKER, "BLANKER", "clips static crashes"),
         (NOTCH, "NOTCH", "removes a whistle"),
         (DENOISE, "DENOISE", "lowers the hiss"),
@@ -872,7 +875,7 @@ HELP = [
         (LISTEN, "LISTEN", "on: take a slot; off: give it back"),
         (LEVEL, "LEVEL", "volume"),
     ], "Make it usable, or don't. BANDWIDTH and SHIFT set what the receiver sends: the green strip, either "
-       "side of the dial. BLANKER clips static crashes, NOTCH takes out a whistle, DENOISE lowers the hiss; "
+       "side of the dial. HI-FI on asks for its full 16-bit audio, four times the data. BLANKER clips static crashes, NOTCH takes out a whistle, DENOISE lowers the hiss; "
        "the meter shows how much they remove. AGC evens the level; switch it off and GAIN sets it by hand. "
        "The noise is half the charm: leave it in when it sounds good."),
     ("LIST", "F4", LIST_BLOCKS, [
@@ -1167,17 +1170,21 @@ SHOW += [(ROW0 + r, t) for r, t in enumerate(["5935.0 AM +50 49m band", "> 9650.
 
 
 def main():
-    land = sys.argv[1]
+    land = sys.argv[1] if len(sys.argv) > 1 else None
     params = json.load(open(os.path.join(HERE, "build", "params.json")))["params"]
     assert params[BIN0]["name"] == "Bin 1", "build first: params.json is older than the scope's parameters"
     assert len(params) > REMOVED and params[REMOVED]["name"] == "Removed", "build first: params.json is older than the clean page"
     assert params[WHEEL]["name"] == "Wheel", "build first: params.json is older than the wheel"
-    assert len(params) == WF0 + WF_ROWS * WF_COLS and params[TUNE]["name"] == "Tune" and params[WF0]["name"] == "WF 1.1", \
-        "build first: params.json is older than Tune and the waterfall"
+    assert len(params) == HIFI + 1 and params[TUNE]["name"] == "Tune" and params[WF0]["name"] == "WF 1.1" and params[HIFI]["name"] == "Hi-Fi", \
+        "build first: params.json is older than Hi-Fi"
+    if not land:                        # start() empties skins/: keep the map panel in memory
+        assert os.path.exists(os.path.join(OUT, "panel.png")), "no panel.png to keep: give the land file"
+        kept = Image.open(os.path.join(OUT, "panel.png"))
+        kept.load()
     start(OUT)
     knob_strip(False).save(os.path.join(OUT, "knob.png"), optimize=True)
     knob_strip(True).save(os.path.join(OUT, "knob_bi.png"), optimize=True)
-    draw_background(land).save(os.path.join(OUT, "panel.png"), optimize=True)
+    (draw_background(land) if land else kept).save(os.path.join(OUT, "panel.png"), optimize=True)
     draw_scope_background().save(os.path.join(OUT, "scope.png"), optimize=True)
     bar_image().save(os.path.join(OUT, "bar.png"))
     vfo_strip().save(os.path.join(OUT, "vfo.png"), optimize=True)

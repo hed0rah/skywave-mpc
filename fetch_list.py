@@ -7,7 +7,8 @@
 The list (rx.linkfanel.net/kiwisdr_com.js, generated from kiwisdr.com/public) carries everything
 each owner publishes: names, places, antennas, contact details. skywave reads eleven fields, so
 the shipped copy keeps those and nothing else, and leaves out receivers it would never call
-(inactive, offline, browsers only, or listening above 30 MHz through a downconverter). The
+(inactive, offline, browsers only, or listening above 30 MHz through a downconverter), nor those
+whose owners asked to be left out (DENY). The
 plugin's own refresh on the MPC fetches databurn.org/mpc/receivers.js, written by this script
 from cron, and falls back to the full list when that is missing or its epoch line is three days
 old. The file is replaced in one rename, so a reader never gets half of it.
@@ -22,6 +23,8 @@ import urllib.request
 
 URL = "http://rx.linkfanel.net/kiwisdr_com.js"
 KEEP = ("name", "loc", "status", "offline", "users", "users_max", "ext_api", "freq_offset", "bands", "gps", "url")
+# receivers whose owners asked to be left out, as "host:port" (lower case; port 80 when the url has none)
+DENY = set()
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Content", "receivers.js")
 
 
@@ -31,8 +34,13 @@ def load(text):
     return json.loads(body)
 
 
+def address(url):
+    m = re.match(r"http://([^/:]+)(?::(\d+))?", url)
+    return "%s:%s" % (m.group(1).lower(), m.group(2) or "80") if m else ""
+
+
 def wanted(r):
-    """A receiver skywave would call; a row that is not what the list promises is left out."""
+    """A receiver skywave would call; a row that is not what the list promises, or an owner's opt-out, is left out."""
     if not isinstance(r, dict):
         return False
     try:
@@ -40,7 +48,7 @@ def wanted(r):
     except (TypeError, ValueError):
         return False
     return (r.get("status") == "active" and r.get("offline") == "no" and r.get("ext_api", "1") != "0"
-            and offset == 0.0 and str(r.get("url", "")).startswith("http://"))
+            and offset == 0.0 and str(r.get("url", "")).startswith("http://") and address(str(r["url"])) not in DENY)
 
 
 def main():

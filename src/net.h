@@ -9,10 +9,15 @@
 #include <cerrno>
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
+#include <memory>
+#include <mutex>
 #include <random>
 #include <string>
+#include <thread>
 #include <type_traits>
 #include <vector>
 
@@ -127,7 +132,86 @@ namespace net
 {
 
 // how skywave introduces itself to list servers and receivers, so an owner can tell what it is
-constexpr const char* kAgent = "skywave-mpc/0.6.2 (KiwiSDR client for the Akai MPC; +https://databurn.org/mpc/)";
+constexpr const char* kAgent = "skywave-mpc/0.6.3 (KiwiSDR client for the Akai MPC; +https://github.com/hed0rah/skywave-mpc)";
+
+// A name lookup (getaddrinfo) cannot be cut short, and a dead DNS holds it for half a minute. It runs
+// on a thread of its own, so a caller told to stop can leave it to finish alone; the library waits
+// for any still out before it is unloaded.
+struct Lookups
+{
+    std::atomic<int> out{0};
+    ~Lookups()
+    {
+        while (out.load()) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));   // the last one's few instructions after it counted down
+    }
+};
+inline Lookups& lookups()
+{
+    static Lookups l;
+    return l;
+}
+
+// 0 and *res filled (free it with sys::freeaddrinfo), -2 not resolved within timeoutMs or aborted
+inline int resolve(const std::string& host, int port, int timeoutMs, const std::atomic<bool>* abort, addrinfo** res)
+{
+    struct Job
+    {
+        std::mutex m;
+        bool done = false, abandoned = false;
+        int rc = -1;
+        addrinfo* res = nullptr;
+    };
+    auto job = std::make_shared<Job>();
+    lookups().out.fetch_add(1);
+    std::thread([job, host, port]() mutable {
+        addrinfo hints{}, *r = nullptr;
+        hints.ai_family = AF_UNSPEC;
+        hints.ai_socktype = SOCK_STREAM;
+        const int rc = sys::getaddrinfo(host.c_str(), std::to_string(port).c_str(), &hints, &r);
+        {
+            std::lock_guard<std::mutex> g(job->m);
+            if (job->abandoned) { if (r) sys::freeaddrinfo(r); }
+            else { job->rc = rc; job->res = r; }
+            job->done = true;
+        }
+        job.reset();
+        lookups().out.fetch_sub(1);
+    }).detach();
+    for (int waited = 0;; waited += 20)
+    {
+        {
+            std::lock_guard<std::mutex> g(job->m);
+            if (job->done)
+            {
+                if (job->rc != 0 || !job->res) { if (job->res) sys::freeaddrinfo(job->res); return -2; }
+                *res = job->res;
+                return 0;
+            }
+            if (waited >= timeoutMs || (abort && abort->load())) { job->abandoned = true; return -2; }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+}
+
+// an HTTP date, "Tue, 01 Dec 2026 21:46:10 GMT", as seconds since 1970; 0 when it is not one
+inline long long httpDate(const std::string& v)
+{
+    static const char* kMon = "JanFebMarAprMayJunJulAugSepOctNovDec";
+    int d = 0, y = 0, h = 0, mi = 0, sec = 0;
+    char mon[4] = {};
+    const size_t c = v.find(',');
+    if (c == std::string::npos || std::sscanf(v.c_str() + c + 1, " %d %3s %d %d:%d:%d", &d, mon, &y, &h, &mi, &sec) != 6) return 0;
+    const char* at = std::strstr(kMon, mon);
+    if (!at || std::strlen(mon) != 3 || (at - kMon) % 3 != 0 || y < 1970) return 0;
+    const int m = (int)(at - kMon) / 3 + 1;
+    // days from 1970-01-01 to y-m-d (the civil calendar, Howard Hinnant's)
+    const int yy = y - (m <= 2);
+    const int era = yy / 400, yoe = yy - era * 400;
+    const int doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+    const long long days = (long long)era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468;
+    return days * 86400 + h * 3600 + mi * 60 + sec;
+}
 
 class Conn
 {
@@ -137,10 +221,8 @@ public:
     int open(const std::string& host, int port, int timeoutMs)
     {
         close();
-        addrinfo hints{}, *res = nullptr;
-        hints.ai_family = AF_UNSPEC;
-        hints.ai_socktype = SOCK_STREAM;
-        if (sys::getaddrinfo(host.c_str(), std::to_string(port).c_str(), &hints, &res) != 0 || !res) return -2;
+        addrinfo* res = nullptr;
+        if (resolve(host, port, std::max(timeoutMs, 10000), abort_, &res) != 0) return -2;
         for (addrinfo* a = res; a; a = a->ai_next)
         {
             sock_t s = sys::socket(a->ai_family, a->ai_socktype, a->ai_protocol);
@@ -219,8 +301,9 @@ inline bool splitUrl(const std::string& url, std::string& host, int& port, std::
     return !host.empty() && port > 0;
 }
 
-// a whole small file over HTTP/1.0 (no chunked encoding); body only
-inline bool httpGet(const std::string& url, std::string& body, size_t maxBytes, int timeoutMs, const std::atomic<bool>* abort = nullptr)
+// a whole small file over HTTP/1.0 (no chunked encoding); body only, and the server's Date if asked
+inline bool httpGet(const std::string& url, std::string& body, size_t maxBytes, int timeoutMs, const std::atomic<bool>* abort = nullptr,
+                    long long* date = nullptr)
 {
     std::string host, path;
     int port;
@@ -248,6 +331,11 @@ inline bool httpGet(const std::string& url, std::string& body, size_t maxBytes, 
     for (char& ch : head) ch = (char)std::tolower((unsigned char)ch);
     const size_t cl = head.find("\r\ncontent-length:");
     if (cl != std::string::npos && all.size() - (h + 4) != (size_t)std::atoll(head.c_str() + cl + 17)) return false;   // cut short
+    if (date)
+    {
+        const size_t dp = head.find("\r\ndate:");
+        *date = dp == std::string::npos ? 0 : httpDate(all.substr(dp + 7, head.find("\r\n", dp + 2) - dp - 7));
+    }
     body = all.substr(h + 4);
     return true;
 }

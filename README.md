@@ -3,6 +3,12 @@
 An SDR plugin for the Akai MPC, by databurn. It plays live radio from about 700 public KiwiSDR
 receivers (0 to 30 MHz), and GRAB saves the last seconds you heard as a WAV on the drive.
 
+**Download:** the zip under [Releases](https://github.com/hed0rah/skywave-mpc/releases/latest).
+
+**Quick start:** install it (below), restart the MPC, make a Plugin program with Skywave, flip the red
+POWER switch, and turn Station. It plays by itself, no pads needed. Tap GRAB to save what you just
+heard, or tap DIG to go somewhere at random.
+
 ## Requirements and install
 
 - An MPC running MPC OS 3.10.1 or later, connected to the internet.
@@ -46,7 +52,7 @@ scope, finding something, GRAB, and every control.
 | --- | --- |
 | Region, Receiver | browse the public list. Within a region the receivers run west to east, so turning Receiver travels across the map. Each shows how many listeners it had at the list's last update, `5/8`. |
 | Listen (POWER) | the red power switch beside the lamps on RADIO (a smaller one on the other pages): on takes one listening slot on that receiver, its LED lit; off gives the slot back. |
-| Category, Station | 140 presets in ten categories named for how they sound: Ticks & Time (WWV, CHU, RWM, BPM), Talk & Music (the metre bands, MW, WRMI, WWCR, Radio Havana), Robots & Pilots (Shannon, New York and RAF VOLMET, the North Atlantic families), Fax & Teletype (USCG weather, weather fax from Boston, Point Reyes, New Orleans, Hamburg and Tokyo, DWD RTTY), Buzzers & Odd (the Buzzer, the Pip, the Squeaky Wheel, HFGCS), Ham Chatter, Chirps & Data (FT8 on every band, FT4, WSPR, PSK31, SSTV, Morse), Morse Beacons (NCDXF), Drones (VLF) (the navy transmitters, Alpha, WWVB, MSF, JJY, DCF77, TDF), CB & Pirates, and Anything, which lets everything through. Category is the filter: Station steps through its stations only, round and round, the LIST rows show its stations and its part of the Live sweep, and DIG stays in it (its bands, and a couple of kHz round each of its presets). Turning Category browses: Station goes to `Dial` while the radio keeps playing. The status says what each station sounds like (`The Buzzer: buzz`). Broadcasters move with the seasons; the metre bands always hold someone. |
+| Category, Station | 140 presets in ten categories named for how they sound: Ticks & Time (WWV, CHU, RWM, BPM), Talk & Music (the metre bands, MW, WRMI, WWCR, Radio Havana), Robots & Pilots (Shannon, New York and RAF VOLMET, the North Atlantic families), Fax & Teletype (USCG weather, weather fax from Boston, Point Reyes, New Orleans, Hamburg and Tokyo, DWD RTTY), Buzzers & Odd (the Buzzer, the Pip, the Squeaky Wheel, HFGCS), Ham Chatter, Chirps & Data (FT8 on every band, FT4, WSPR, PSK31, SSTV, Morse), Morse Beacons (NCDXF), Drones (VLF) (the VLF navy transmitters and Alpha, and the LF time signals WWVB, MSF, JJY, DCF77, TDF), CB & Pirates, and Anything, which lets everything through. Category is the filter: Station steps through its stations only, round and round, the LIST rows show its stations and its part of the Live sweep, and DIG stays in it (its bands, and a couple of kHz round each of its presets). Turning Category browses: Station goes to `Dial` while the radio keeps playing. The status says what each station sounds like (`The Buzzer: buzz`). Broadcasters move with the seasons; the metre bands always hold someone. |
 | Tune, Step | the tuning knob: tap it, then turn the data wheel (or its Q-Link), a Step a click. Step is 10, 50, 100 or 500 Hz, 1, 5, 9 or 10 kHz, 100 kHz or 1 MHz. Off its grid, the first click lands on it, as a radio's channel steps do: 5 kHz from 9652.3 goes to 9655, then 9660, so 5 kHz walks the shortwave broadcast channels, 9 kHz Europe's, Africa's and Asia's medium wave and 10 kHz the Americas'. The frequency reads to 10 Hz. A KiwiSDR covers 10 kHz to 30 MHz, so FM broadcast is out of reach. In CW the dial reads the signal's frequency and you hear it as a 500 Hz tone. (MHz, kHz and Fine, which hold the frequency, are still parameters, off the panel.) |
 | Mode | AM, LSB, USB, CW, NBFM. |
 | Grab, Grab Len | every tap saves what you just heard (before Level): the last 5, 10, 20 or 30 s, or the last 1, 2, 4 or 8 bars at the project's tempo, to the sample, so a bar grab loops on the grid (bars longer than 40 s are halved until they fit, and the status says so). Each grab is normalised to peak at -1 dBFS (at most 24 dB of gain) and named for the station or the receiver's label, the receiver, the mode, the bars and tempo of a bar grab, and the time: `WWV 15 Manhattan, KS, USA am 2bar 90bpm 261115-171636.wav`. Silence is not saved. |
@@ -99,8 +105,8 @@ new Span. The amber line is the dial, the two white lines the passband, what you
 The waterfall is opened when you turn Span, Scale, Seek or Label or tap a bar, for a Live sweep, and
 to fetch the receiver's labels when LIST or DIG needs them; until then PEAK reads `turn SPAN to start
 the scope`, and the first rows take a few seconds. If the receiver's waterfalls are all in use,
-PEAK reads `no waterfall slot: try later`; it asks again after a minute, or after 15 s if you turn
-Span. Seek just after a Live sweep steps through the sweep and leaves the waterfall closed. After five minutes without any of these
+PEAK reads `no waterfall slot: try later`. On a KiwiSDR the waterfall goes with the audio slot, so
+it is not asked for again until the audio reconnects: POWER off and on, or another receiver. Seek just after a Live sweep steps through the sweep and leaves the waterfall closed. After five minutes without any of these
 it stops sending (the Kiwi ends the audio too if its waterfall is closed, so it is parked, as a
 browser's waterfall turned off), and it closes with the audio when Listen goes off or the receiver
 changes.
@@ -112,6 +118,7 @@ What the receiver sends, and what Skywave does to it after.
 | control | what it does |
 | --- | --- |
 | Bandwidth | the receiver's passband for the mode: Narrow, Normal or Wide. The window draws it against the tuned frequency. |
+| Hi-Fi | off (the default): the receiver's compressed audio (IMA ADPCM, about 48 kbit/s), as a web browser gets it. On: its full 16-bit audio, about 192 kbit/s, four times the data. Turn it on for a grab you care about. |
 | Shift | moves the passband up or down in pitch, up to 1 kHz, to step away from a neighbour. |
 | AGC, Gain | the receiver's automatic gain: Slow, Medium or Fast, or Off, when Gain sets its gain. |
 | Blanker | a noise blanker: clicks and crashes far above the average are gated out for 2 ms. The BLANK lamp lights while it works. |
@@ -125,23 +132,33 @@ The meter shows how many dB the three take out together.
 Every KiwiSDR is a volunteer's hardware with a few listening slots. Skywave tries to behave like
 a considerate listener:
 
-- It takes one slot and says what it is (`skywave-mpc`, with a link to databurn.org/mpc). It
-  leaves out of the list the receivers whose owners allow only web browsers.
+- It takes one slot per instance and says what it is (`skywave-mpc`, with a link to this page). It
+  leaves out of the list the receivers whose owners allow only web browsers. Two Skywave
+  instances in a project are two listeners: two slots.
+- It asks for compressed audio, as a browser does, unless you turn Hi-Fi on.
 - A receiver that ends the session after 30 s or more on air, or that says a time limit was
-  reached, is not called again until you switch Listen off and on. Busy, password-only and down
-  receivers are treated the same.
+  reached, is not called again until you switch Listen off and on (the status reads `line lost:
+  POWER off/on` when the receiver gave no reason: it may have been your network). Busy,
+  password-only and down receivers are treated the same.
 - A call that fails waits 5, 10, 20, then 40 s before the next, and gives up after five.
 - Turning Receiver does not call every receiver it passes: it waits for the knob to rest a second.
 - A Live sweep is one waterfall for a few seconds, of the receiver you are on; one is made when
   you ask (Live, Dig, Page Up), at most once a minute; a receiver whose channel has no waterfall says so. Skywave never sweeps receivers you are not
   listening to.
-- Listen switches itself off after 30 minutes in which nothing was touched, and a project always
-  opens with Listen off: a slot is only taken by a hand.
+- Listen switches itself off after 30 minutes in which nothing was touched, or after 2 hours
+  without a tap (automation turning knobs does not count), and a project always opens with
+  Listen off: a slot is only taken by a hand.
 
 Please do the same: switch Listen off when you are done, and do not leave a project playing a
 receiver overnight.
 
-What you sample off the air may be someone's broadcast; what you do with it is up to you.
+What you sample off the air may be someone's broadcast; what you do with it is up to you. Aircraft,
+ship, military and amateur traffic is not broadcast: some countries restrict recording or passing
+on what you hear of it, so check your own before you publish a sample of it.
+
+**Receiver owners:** to have your receiver left out of Skywave's list, open an issue here with its
+address. It is dropped from the list Skywave downloads, and from the list it ships at the next
+release.
 
 ## How it works
 
@@ -165,10 +182,15 @@ put this folder in the SDK's `plugins/`, then
     python tools/build.py plugins/skywave
     python tools/package.py plugins/skywave   # the zip; add LICENSE to it
 
-The panel in `skins/` is committed. `make_skin.py <ne_50m_land.geojson>` redraws it after a
-build (it reads `build/params.json`), then build again to ship it; it needs Python with numpy and
-Pillow, Natural Earth's 1:50m land, and `skinkit.py` and `preview.py` with the Barlow fonts from
-the databurn MPC skin kit.
+The panel in `skins/` and the manuals in `docs/` are committed, so the three lines above are all a
+build needs. The scripts that draw them (`make_skin.py`, `docs/build_skywave_manual.py`) use
+databurn's skin and docs kits, which are not published; they are here to show how the panel and
+manual are made.
+
+`make_skin.py <ne_50m_land.geojson>` redraws the panel after a build (it reads `build/params.json`),
+then build again to ship it; without the land file it keeps the map panel already drawn. It needs
+Python with numpy and Pillow, Natural Earth's 1:50m land, and `skinkit.py` and `preview.py` with the
+Barlow fonts from the skin kit.
 
 The manual is built from the plugin, after the build and `make_skin.py`:
 
@@ -189,4 +211,4 @@ databurn docs kit (`plugins/docs_kit`, the house Manual profile). Check the resu
 
 ## Licence
 
-MIT. See `LICENSE`, which also carries the SDK's notice.
+MIT. See `LICENSE`; the SDK framework compiled into the plugin is under its own MIT licence, in `NOTICE`.
