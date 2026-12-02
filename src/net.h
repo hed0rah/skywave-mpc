@@ -132,7 +132,7 @@ namespace net
 {
 
 // how skywave introduces itself to list servers and receivers, so an owner can tell what it is
-constexpr const char* kAgent = "skywave-mpc/0.6.3 (KiwiSDR client for the Akai MPC; +https://github.com/hed0rah/skywave-mpc)";
+constexpr const char* kAgent = "skywave-mpc/0.7.0 (KiwiSDR client for the Akai MPC; +https://github.com/hed0rah/skywave-mpc)";
 
 // A name lookup (getaddrinfo) cannot be cut short, and a dead DNS holds it for half a minute. It runs
 // on a thread of its own, so a caller told to stop can leave it to finish alone; the library waits

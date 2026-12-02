@@ -15,6 +15,10 @@
 //   Dig                somewhere on the air at random: from Live, else a label, else a station
 //   the SIGNAL lamp    lit when the dial stands 10 dB over the band's noise
 //   HELP (F5)          every page with its controls named
+//   CONFIG (F6)        the link as numbers (format, bit rate, buffer, dropouts, limits, waterfall,
+//                      list); an IPv4 address and port typed on the number pad and CALLed, kept in
+//                      <drive>/Skywave Grabs/receivers.txt with any receivers added there by hand
+//                      (they head every Region as MY); SAVE LOG writes the last 500 events there too
 //
 // Threads: a worker owns the network (list download, the Kiwi websocket, keepalives, grabs).
 // It cleans the receiver's audio (about 12 kHz, mono) and pushes it into a ring; process()
@@ -41,11 +45,13 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cstdarg>
 #include <cstdlib>
 #include <cstring>
 #include <atomic>
 #include <chrono>
 #include <ctime>
+#include <deque>
 #include <memory>
 #include <mutex>
 #include <random>
@@ -222,6 +228,10 @@ const char* const kStepNames[] = {"10 Hz", "50 Hz", "100 Hz", "500 Hz", "1 kHz",
 constexpr int kNumSteps = (int)(sizeof(kStepHz) / sizeof(kStepHz[0]));
 constexpr int kStepDefault = 4;    // 1 kHz
 constexpr int kNumSpans = (int)(sizeof(kSpanZoom) / sizeof(kSpanZoom[0]));
+// the ports Kiwis listen on (80 and 8073 are nine in ten of the public list); others go in receivers.txt
+constexpr int kPorts[] = {80, 8072, 8073, 8074, 8075, 8076, 8077, 8078, 8079, 8080};
+constexpr int kPortDefault = 2;    // 8073
+inline std::vector<std::string> portNames() { std::vector<std::string> v; for (int p : kPorts) v.push_back(std::to_string(p)); return v; }
 inline double spanKHz(int zoom, double fullKHz = 30000.0) { return fullKHz / (double)(1 << std::clamp(zoom, 0, 14)); }
 
 // IMA ADPCM, as the Kiwi sends it with compression on: low nibble first
@@ -265,7 +275,9 @@ public:
                   kPassLo, kPassHi, kBlanking, kNotching, kRemoved,
                   kList, kScroll, kPageUp, kPageDown, kBack, kDig, kRow0, kLamp = kRow0 + 8, kWheel,
                   kStep, kTune, kTunePos, kScale, kScopePassLo, kScopePassHi, kPeak, kWf0,
-                  kHiFi = kWf0 + 12 * 64, kNumParams };
+                  kHiFi = kWf0 + 12 * 64, kIp1, kIp2, kIp3, kIp4, kPort, kConnect, kSaveLog, kDbg0,
+                  kNumParams = kDbg0 + 8 };
+    static constexpr int kDbgRows = kNumParams - kDbg0;      // the DEBUG page's read-out lines
     static constexpr int kBins = 64;                          // the scope's bars
     static constexpr int kWfRows = 12, kWfCols = kBins;       // the waterfall under them, the newest row on top
     static constexpr int kWfLevels = 12;                      // its cells' shades, the film strip's frames
@@ -287,7 +299,7 @@ public:
         i.name = "Skywave";
         i.vendor = "databurn";
         i.uniqueId = MPC_FOURCC('d', 'b', 'S', 'k');   // == "uid" in plugin.json
-        i.version = 603;   // 0.6.3
+        i.version = 700;   // 0.7.0
         i.isInstrument = true;
         i.numInputs = 0;
         i.numOutputs = 2;
@@ -378,6 +390,13 @@ public:
                                    ("WF " + std::to_string(r + 1) + "." + std::to_string(c + 1)).c_str(), 0.0f, 1.0f, 0.0f, "", 2));
         // the receiver's 16-bit audio, about 192 kbit/s; off, its ADPCM, a quarter of that, as a browser takes
         addParam(boolParam("hifi", "Hi-Fi", false));
+        // DEBUG: an address typed on the number pad, CALL to add it and point Receiver at it, SAVE LOG
+        for (int k = 1; k <= 4; ++k) addParam(intParam(("ip" + std::to_string(k)).c_str(), ("IP " + std::to_string(k)).c_str(), 0, 255, 0));
+        addParam(choiceParam("port", "Port", portNames(), kPortDefault));   // the usual ports; any other in receivers.txt
+        addParam(boolParam("connect", "Call", false));
+        addParam(boolParam("savelog", "Save Log", false));
+        for (int r = 0; r < kDbgRows; ++r)                                     // their text is the line; the value flips to redraw it
+            readout(floatParam(("dbg" + std::to_string(r)).c_str(), ("Debug " + std::to_string(r + 1)).c_str(), 0.0f, 1.0f, 0.0f, "", 0));
         if (numParams() != kNumParams) mpc::log("skywave: parameter count mismatch");
 
         srcRing_.assign((size_t)kSrcLen, 0.0f);
@@ -445,6 +464,7 @@ public:
         char b[96];
         if (index == kStatus) { std::lock_guard<std::mutex> g(textMu_); out = status_; return true; }
         if (index == kPeak) { std::lock_guard<std::mutex> g(textMu_); out = peakText_; return true; }
+        if (index >= kDbg0 && index < kDbg0 + kDbgRows) { std::lock_guard<std::mutex> g(textMu_); out = dbg_[index - kDbg0]; return true; }
         if (index == kScopeLo || index == kScopeHi)
         {
             const double c = dialKHz(getInt(kMHz), get(kKHz), get(kFine)), half = 0.5 * spanKHz(viewZoom());
@@ -532,21 +552,31 @@ public:
         if (!primed_ && srcRate > 0.0 && avail >= target) { primed_ = true; fill_ = avail; }
         // twice the target behind (a burst after a network stall, or the host not calling for a
         // while): skip to the target; the speed trim would take minutes to drain it
-        if (primed_ && avail > 2.0 * target) { readPos_ = (double)w - target; avail = fill_ = target; }
+        if (primed_ && avail > 2.0 * target)
+        {
+            readPos_ = (double)w - target;
+            avail = fill_ = target;
+            skips_.fetch_add(1, std::memory_order_relaxed);
+        }
         // trim speed so the buffer sits at its target: the receiver's clock is not ours
         double step = 0.0;
         if (primed_)
         {
             fill_ += 0.01 * (avail - fill_);
-            const double err = (fill_ - target) / target;
-            step = srcRate / sr_ * (1.0 + std::max(-0.01, std::min(0.01, 0.004 * err)));
+            const double err = (fill_ - target) / target, trim = std::max(-0.01, std::min(0.01, 0.004 * err));
+            step = srcRate / sr_ * (1.0 + trim);
+            speed_.store((float)trim, std::memory_order_relaxed);
         }
         for (int i = 0; i < ctx.numFrames; ++i)
         {
             float x = 0.0f;
             if (primed_)
             {
-                if (!((double)w - readPos_ >= 3.0)) primed_ = false;  // underrun: rebuffer
+                if (!((double)w - readPos_ >= 3.0))                   // underrun: rebuffer
+                {
+                    primed_ = false;
+                    dropouts_.fetch_add(1, std::memory_order_relaxed);
+                }
                 else
                 {
                     const int64_t n = (int64_t)readPos_;
@@ -611,16 +641,43 @@ private:
         hi = std::clamp(hi, -5900, 5900);
     }
 
+    // an event: to the MPC's log, and to the last kLogLines that SAVE LOG writes out
+    static constexpr size_t kLogLines = 500;
+    static constexpr long kMineBytes = 65536;             // receivers.txt larger than this is not read
+    void note(const char* fmt, ...)
+    {
+        char msg[256];
+        va_list ap;
+        va_start(ap, fmt);
+        std::vsnprintf(msg, sizeof(msg), fmt, ap);
+        va_end(ap);
+        for (char* p = msg; *p; ++p)
+            if ((unsigned char)*p < 0x20 || *p == 0x7f) *p = ' ';
+        mpc::log("skywave: %s", msg);
+        char when[16];
+        const std::time_t t = std::time(nullptr);
+        std::tm tm{};
+#ifdef _WIN32
+        localtime_s(&tm, &t);
+#else
+        localtime_r(&t, &tm);
+#endif
+        std::strftime(when, sizeof(when), "%H:%M:%S", &tm);
+        std::lock_guard<std::mutex> g(logMu_);
+        log_.push_back(std::string(when) + "  " + msg);
+        if (log_.size() > kLogLines) log_.pop_front();
+    }
+
     void setStatus(const std::string& text, bool update = true)
     {
         const std::string s = kiwi::cut(text, 31);   // the most the host shows
-        if (s.size() < text.size()) mpc::log("skywave: status cut: %s", text.c_str());
+        if (s.size() < text.size()) note("status cut: %s", text.c_str());
         {
             std::lock_guard<std::mutex> g(textMu_);
             if (status_ == s) return;
             status_ = s;
         }
-        mpc::log("skywave: %s", s.c_str());
+        note("%s", s.c_str());
         if (update) requestDisplayUpdate();
     }
 
@@ -642,6 +699,8 @@ private:
         pPageDown_ = getInt(kPageDown);
         pBack_ = getInt(kBack);
         pDig_ = getInt(kDig);
+        pConnect_ = getInt(kConnect);
+        pSaveLog_ = getInt(kSaveLog);
         for (int r = 0; r < kRows; ++r) pRow_[r] = getInt(kRow0 + r);
     }
 
@@ -663,6 +722,8 @@ private:
         edge(getInt(kPageDown), pPageDown_, evPageDown_);
         edge(getInt(kBack), pBack_, evBack_);
         edge(getInt(kDig), pDig_, evDig_);
+        edge(getInt(kConnect), pConnect_, evConnect_);
+        edge(getInt(kSaveLog), pSaveLog_, evSaveLog_);
         for (int r = 0; r < kRows; ++r) edge(getInt(kRow0 + r), pRow_[r], evRow_[r]);
         const int g = getInt(kGrab);
         if (g != pGrab_)
@@ -688,6 +749,7 @@ private:
             for (auto& v : byRegion_) v.clear();
             for (int i = 0; i < (int)list_.size(); ++i)
             {
+                if (list_[(size_t)i].mine) { for (auto& v : byRegion_) v.push_back(i); continue; }   // first in every region
                 byRegion_[kiwi::kAll].push_back(i);
                 if (list_[(size_t)i].region != kiwi::kAll) byRegion_[(size_t)list_[(size_t)i].region].push_back(i);
             }
@@ -710,20 +772,71 @@ private:
         return true;
     }
 
+    // the list on screen: MY receivers first, then the public list without them
+    void rebuild()
+    {
+        std::vector<kiwi::Receiver> l = mine_;
+        for (const kiwi::Receiver& r : pub_)
+            if (std::none_of(mine_.begin(), mine_.end(), [&](const kiwi::Receiver& m) { return m.host == r.host && m.port == r.port; }))
+                l.push_back(r);
+        publish(std::move(l));
+    }
+
+    void setPublic(std::vector<kiwi::Receiver> l, const char* source, std::time_t at)
+    {
+        pub_ = std::move(l);
+        listSrc_ = source;
+        listAt_ = at;
+        note("list: %d receivers, %s", (int)pub_.size(), source);
+        rebuild();
+    }
+
+    std::string minePath() { const std::string d = grabFolder(); return d.empty() ? "" : d + "/receivers.txt"; }
+
+    // receivers.txt read again (at the start and at POWER on); true when it changed what is listed
+    bool readMine()
+    {
+        std::string text;
+        const std::string path = minePath();
+        struct stat st;
+        const bool big = !path.empty() && stat(path.c_str(), &st) == 0 && st.st_size > kMineBytes;
+        if (big) note("receivers.txt is over 64 KB: not read");
+        auto l = big || path.empty() || !mpc::readTextFile(path, text) ? std::vector<kiwi::Receiver>{} : kiwi::parseMine(text);
+        for (const kiwi::Receiver& t : typed_)
+            if (std::none_of(l.begin(), l.end(), [&](const kiwi::Receiver& r) { return r.host == t.host && r.port == t.port; }))
+                l.push_back(t);
+        auto keys = [](const std::vector<kiwi::Receiver>& v) {
+            std::string k;
+            for (const auto& r : v) k += r.host + ":" + std::to_string(r.port) + " " + r.label + "\n";
+            return k;
+        };
+        if (keys(l) == keys(mine_)) return false;
+        mine_ = std::move(l);
+        note("receivers.txt: %d MY receivers", (int)mine_.size());
+        return true;
+    }
+
     void loadList()
     {
+        readMine();
         std::string text;
         const std::string folder = mpc::pluginFolder();
         cachePath_ = folder.empty() ? "" : folder + "/receivers.cache.js";
-        if (cachePath_.empty() || !mpc::readTextFile(cachePath_, text)) mpc::readTextFile(mpc::contentPath("receivers.js"), text);
+        const char* source = "cached";
+        std::time_t at = 0;
+        struct stat st;
+        if (!cachePath_.empty() && stat(cachePath_.c_str(), &st) == 0) at = st.st_mtime;
+        if (cachePath_.empty() || !mpc::readTextFile(cachePath_, text)) { mpc::readTextFile(mpc::contentPath("receivers.js"), text); source = "built-in"; at = 0; }
         auto l = kiwi::parse(text);
         if (l.size() < 50 && !cachePath_.empty())                // a cache cut short: the shipped list
         {
             text.clear();
             mpc::readTextFile(mpc::contentPath("receivers.js"), text);
             l = kiwi::parse(text);
+            source = "built-in";
+            at = 0;
         }
-        if (!l.empty()) publish(std::move(l));
+        if (!l.empty() || !mine_.empty()) setPublic(std::move(l), source, at);
     }
 
     // fetch_list.py's "// list epoch: N" line, within three days of the server's clock (its Date
@@ -751,14 +864,17 @@ private:
         long long served = 0;
         if (net::httpGet("http://databurn.org/mpc/receivers.js", body, 2u << 20, 8000, &quit_, &served) && recentList(body, served)) l = kiwi::parse(body);
         if (quit_.load()) return;
+        const char* source = "mirror";
         if (l.size() < 50)
         {
+            note("mirror: %d receivers, trying the directory", (int)l.size());
             body.clear();
+            source = "directory";
             if (!net::httpGet("http://rx.linkfanel.net/kiwisdr_com.js", body, 8u << 20, 8000, &quit_)) { setStatus("offline: the built-in list"); return; }
             l = kiwi::parse(body);
         }
         if (l.size() < 50) { setStatus("offline: the built-in list"); return; }
-        publish(std::move(l));
+        setPublic(std::move(l), source, std::time(nullptr));
         if (!cachePath_.empty())
             if (std::FILE* f = std::fopen(cachePath_.c_str(), "wb")) { std::fwrite(body.data(), 1, body.size(), f); std::fclose(f); }
         requestDisplayUpdate();
@@ -956,7 +1072,7 @@ private:
         if (const int res = wfResult_.exchange(0))           // the call came back
         {
             if (wfOpener_.joinable()) wfOpener_.join();
-            if (res == 1) { wfOpen_ = true; wfOpenedAt_ = lastWfKeepalive_ = now; noWf_.store(false); }
+            if (res == 1) { wfOpen_ = true; wfOpenedAt_ = lastWfKeepalive_ = now; noWf_.store(false); note("waterfall open"); }
             else noWaterfall(now);
         }
         if (!wfOpen_)
@@ -991,12 +1107,14 @@ private:
         {
             wf_.sendText("SET wf_speed=0");
             wfParked_ = true;
+            note("waterfall parked: unused 5 min");
             dropBars();
         }
         else if (now < scopeUntil_ && wfParked_)             // wanted again
         {
             wf_.sendText("SET wf_speed=2");
             wfParked_ = false;
+            note("waterfall unparked");
             wfZoom_ = -1;
         }
         if (wfParked_) { tappedClosed(now); return; }
@@ -2267,6 +2385,7 @@ private:
         const int hifi = getBool(kHiFi) ? 1 : 0;
         if (hifi == hifiSent_) return;
         ws_.sendText(hifi ? "SET compression=0" : "SET compression=1");
+        note("asked for %s", hifi ? "16-bit PCM (Hi-Fi)" : "IMA ADPCM");
         hifiSent_ = hifi;
     }
 
@@ -2309,15 +2428,29 @@ private:
         int port = rx_.port, rp = 0;
         ts_ = std::to_string((long long)std::time(nullptr));
         const std::string path = "/" + ts_ + "/SND";
+        note("call %s:%d%s", host.c_str(), port, path.c_str());
         int r = ws_.connect(host, port, path, 5000, rh, rp);
         // the kiwisdr.com proxy redirects to the Kiwi's own port on the same name; another host is not followed
         if (r >= 300 && r < 400 && !rh.empty() && sameHost(rh, host))
         {
+            note("redirected (%d) to port %d", r, rp);
             host = rh;
             port = rp ? rp : port;
+            rh.clear();
             r = ws_.connect(host, port, path, 5000, rh, rp);
         }
-        if (r != 0) return r;
+        if (r != 0)
+        {
+            note("call failed: %d (%s)", r, r == -2 ? "name not found" : r == -1 ? "no answer" : rh.empty() ? "HTTP status" : "redirect to another host, not followed");
+            return r;
+        }
+        note("connected to %s:%d", host.c_str(), port);
+        kiwiMaj_ = kiwiMin_ = rxChans_ = 0;
+        sndBytes_ = 0;
+        rateAt_ = Clock::now();
+        kbps_ = 0.0;
+        dropBase_ = dropouts_.load(std::memory_order_relaxed);
+        skipBase_ = skips_.load(std::memory_order_relaxed);
         connHost_ = host;
         connPort_ = port;
         ws_.setTimeoutMs(10);   // drain what has come, then look round: frames come every 40 ms, so a longer wait never ends
@@ -2437,11 +2570,17 @@ private:
                 else if (k == "badp" && v != "0") { blockedHost_ = rx_.host + ":" + std::to_string(rx_.port); disconnect("password only"); return; }
                 else if (k == "ip_limit" || k == "inactivity_timeout" || k == "password_timeout") kicked_ = true;   // a limit; it closes next
                 else if (k == "client_public_ip") {}                                     // ours: never logged
+                else if (k == "version_maj" || k == "version_min" || k == "rx_chans")    // for DEBUG
+                {
+                    int& slot = k == "version_maj" ? kiwiMaj_ : k == "version_min" ? kiwiMin_ : rxChans_;
+                    const int n = std::atoi(v.c_str());
+                    if (n != slot) { slot = n; note("MSG %s", kv.substr(0, 96).c_str()); }
+                }
                 else if (k == "down") { blockedHost_ = rx_.host + ":" + std::to_string(rx_.port); disconnect("receiver down"); return; }
                 else if (std::find(msgSeen_.begin(), msgSeen_.end(), k) == msgSeen_.end() && msgSeen_.size() < 256)
                 {
                     msgSeen_.push_back(k);   // learn what receivers say, a time limit's warning above all
-                    mpc::log("skywave: MSG %s", kv.substr(0, 96).c_str());
+                    note("MSG %s", kv.substr(0, 96).c_str());
                 }
             }
             return;
@@ -2468,6 +2607,7 @@ private:
             else for (size_t i = 0; i + 1 < n; i += 2) push((int16_t)((d[i] << 8) | d[i + 1]));
             srcW_.store(w, std::memory_order_release);
             lastAudio_ = Clock::now();
+            sndBytes_ += m.size();
         }
     }
 
@@ -2485,7 +2625,7 @@ private:
         };
         put(kDial, std::clamp(dialKHz(getInt(kMHz), get(kKHz), get(kFine)) / 30000.0, 0.0, 1.0), 2e-7);   // 6 Hz: the readout shows Dial's text
         put(kSignal, signal_, 0.01);
-        if (rx) { put(kLon, (rx->lon + 180.0) / 360.0, 1e-4); put(kLat, (rx->lat + 90.0) / 180.0, 1e-4); }
+        if (rx && !rx->mine) { put(kLon, (rx->lon + 180.0) / 360.0, 1e-4); put(kLat, (rx->lat + 90.0) / 180.0, 1e-4); }   // MY: no place known
         put(kLink, link_, 0.5);
         const double c = dialKHz(getInt(kMHz), get(kKHz), get(kFine)), half = 0.5 * spanKHz(viewZoom());
         put(kScopeLo, std::clamp((c - half) / 30000.0, 0.0, 1.0), 1e-6);   // their text is the edge frequency
@@ -2620,6 +2760,170 @@ private:
         return std::fclose(f) == 0 && ok;
     }
 
+    // ----- DEBUG ----------------------------------------------------------------------------------
+    // CALL: the address on the number pads becomes a MY receiver (kept in receivers.txt) and Receiver
+    // points at it; POWER calls it as any other, with the same manners. A typed call is a hand on it,
+    // as POWER off and on: a receiver given up on may be tried again.
+    void onConnect(Clock::time_point now)
+    {
+        const int a = getInt(kIp1), b = getInt(kIp2), c = getInt(kIp3), d = getInt(kIp4), port = kPorts[getInt(kPort)];
+        if (a < 1 || a > 223 || a == 127) { setStatus("type an address on CONFIG first"); return; }
+        char host[16];
+        std::snprintf(host, sizeof(host), "%d.%d.%d.%d", a, b, c, d);
+        const std::string key = std::string(host) + ":" + std::to_string(port);
+        auto listed = [&] { return std::any_of(mine_.begin(), mine_.end(), [&](const kiwi::Receiver& r) { return r.host + ":" + std::to_string(r.port) == key; }); };
+        if (!listed() && mine_.size() >= kiwi::kMaxMine) { setStatus("receivers.txt is full (100)"); return; }
+        if (!listed())
+        {
+            const std::string dir = grabFolder(), path = minePath();
+            if (!dir.empty()) mkdirOne(dir.c_str());
+            struct stat st;
+            const bool fresh = !path.empty() && stat(path.c_str(), &st) != 0;
+            bool endsLine = true;                              // a file edited by hand may end without a newline
+            if (!fresh && !path.empty())
+                if (std::FILE* r = std::fopen(path.c_str(), "rb"))
+                {
+                    if (std::fseek(r, -1, SEEK_END) == 0) endsLine = std::fgetc(r) == '\n';
+                    std::fclose(r);
+                }
+            if (std::FILE* f = path.empty() ? nullptr : std::fopen(path.c_str(), "ab"))
+            {
+                if (fresh)
+                    std::fputs("# Skywave: your own receivers, listed first in every Region as MY.\n"
+                               "# One a line: a host name or IPv4 address, :port (8073 when left out), then a name if you like.\n"
+                               "#   kiwi.example.org:8073 Back garden\n"
+                               "#   192.0.2.10\n", f);
+                if (!endsLine) std::fputc('\n', f);
+                std::fprintf(f, "%s\n", key.c_str());
+                std::fclose(f);
+                readMine();
+            }
+            if (!listed())                                     // no card to write on: for this session only
+            {
+                auto r = kiwi::parseMine(key);
+                typed_.insert(typed_.end(), r.begin(), r.end());
+                readMine();
+                note("cannot write receivers.txt: %s for this session only", key.c_str());
+            }
+        }
+        rebuild();
+        pointAt(key);
+        if (blockedHost_ == key) blockedHost_.clear();
+        fails_ = 0;
+        retryAt_ = now;
+        note("CALL %s", key.c_str());
+        setStatus(getBool(kListen) ? "MY " + key : "added as MY: POWER on");
+    }
+
+    std::string version() const
+    {
+        const int v = info().version;
+        return std::to_string(v / 1000) + "." + std::to_string(v / 100 % 10) + "." + std::to_string(v % 100);   // 603 is 0.6.3
+    }
+
+    // the DEBUG lines, then the events, to <drive>/Skywave Grabs/skywave-log.txt
+    void saveLog()
+    {
+        const std::string dir = grabFolder();
+        if (dir.empty()) { setStatus("cannot find the drive"); return; }
+        mkdirOne(dir.c_str());
+        std::FILE* f = std::fopen((dir + "/skywave-log.txt").c_str(), "wb");
+        if (!f) { setStatus("cannot write the log"); return; }
+        char when[32];
+        const std::time_t t = std::time(nullptr);
+        std::strftime(when, sizeof(when), "%m.%d.%Y %H:%M:%S", std::localtime(&t));
+        std::vector<std::string> mine;
+        for (const kiwi::Receiver& r : mine_) if (!r.host.empty()) mine.push_back(r.host);
+        std::sort(mine.begin(), mine.end(), [](const std::string& x, const std::string& y) { return x.size() > y.size(); });
+        auto mask = [&](std::string l) {
+            for (size_t k = 0; k < mine.size(); ++k)
+                for (size_t at; (at = l.find(mine[k])) != std::string::npos;) l.replace(at, mine[k].size(), "my-receiver-" + std::to_string(k + 1));
+            return l;
+        };
+        std::fprintf(f, "Skywave %s, log saved %s\n(your MY receivers' addresses are masked)\n\n", version().c_str(), when);
+        {
+            std::lock_guard<std::mutex> g(textMu_);
+            for (const std::string& l : dbg_) std::fprintf(f, "%s\n", mask(l).c_str());
+        }
+        std::fputc('\n', f);
+        {
+            std::lock_guard<std::mutex> g(logMu_);
+            for (const std::string& l : log_) std::fprintf(f, "%s\n", mask(l).c_str());
+        }
+        const bool ok = std::fclose(f) == 0;
+        setStatus(ok ? "log saved to Skywave Grabs" : "cannot write the log");
+    }
+
+    // the DEBUG page's lines, once a second; a line that changed flips its value so the host redraws it
+    void debugRows(Clock::time_point now, const std::string& key)
+    {
+        if (now - lastDbg_ < seconds(1)) return;
+        lastDbg_ = now;
+        const double dt = std::chrono::duration<double>(now - rateAt_).count();
+        kbps_ = connected_ && dt > 0.0 ? sndBytes_ * 8.0 / 1000.0 / dt : 0.0;
+        sndBytes_ = 0;
+        rateAt_ = now;
+        std::string row[kDbgRows];
+        char b[160];
+        const bool on = connected_.load();
+        row[0] = on ? "rx " + connHost_ + ":" + std::to_string(connPort_) : key.empty() ? "rx none" : "rx " + key;
+        if (on)
+        {
+            const long mins = onAir_ ? (long)std::chrono::duration_cast<std::chrono::minutes>(now - onAirSince_).count() : -1;
+            const std::string ver = kiwiMaj_ > 0 ? "Kiwi v" + std::to_string(kiwiMaj_) + "." + std::to_string(kiwiMin_) : "Kiwi v?";
+            std::snprintf(b, sizeof(b), "%s  %d ch  %s", ver.c_str(), rxChans_, mins < 0 ? "calling" : ("on air " + std::to_string(mins) + " min").c_str());
+            row[1] = b;
+        }
+        else row[1] = !getBool(kListen) ? "power off" : key == blockedHost_ && !key.empty() ? "not calling: POWER off/on"
+                    : fails_ > 0 ? "call " + std::to_string(fails_) + " of " + std::to_string(kMaxTries) + " failed" : "not on air";
+        const double rate = srcRate_.load();
+        if (on && haveRate_)
+        {
+            std::snprintf(b, sizeof(b), "%s %.0f Hz  %.0f kbit/s", wasAdpcm_ ? "ADPCM" : "PCM 16-bit", rate, kbps_);
+            row[2] = b;
+            std::snprintf(b, sizeof(b), "buffer %.2f s  speed %+.2f%%", (srcW_.load() - srcR_.load()) / rate, speed_.load() * 100.0);
+            row[3] = b;
+            std::snprintf(b, sizeof(b), "dropouts %d  skips %d  %.0f dBm", dropouts_.load() - dropBase_, skips_.load() - skipBase_, smeterDbm_);
+            row[4] = b;
+            if (idleLimit_ > 0 || dayLimit_ > 0)
+                std::snprintf(b, sizeof(b), "limits: idle %d min, day %d min", idleLimit_, dayLimit_);
+            else std::snprintf(b, sizeof(b), "limits: none set");
+            row[5] = b;
+        }
+        else
+        {
+            row[2] = "no audio";
+            row[3] = row[4] = row[5] = "";
+        }
+        int labels;
+        {
+            std::lock_guard<std::mutex> g(labelsMu_);
+            labels = (int)labels_.size();
+        }
+        const char* wf = wfConnecting_.load() ? "calling" : wfOpen_ ? (wfParked_ ? "parked" : "open") : noWf_.load() ? "refused" : "closed";
+        std::snprintf(b, sizeof(b), "waterfall %s  %d labels", wf, labels);
+        row[6] = b;
+        std::string age;
+        if (listAt_ > 0)
+        {
+            const long h = (long)std::llabs((long long)(std::time(nullptr) - listAt_)) / 3600;
+            age = h < 1 ? " <1 h" : h < 48 ? " " + std::to_string(h) + " h" : " " + std::to_string(h / 24) + " d";
+        }
+        std::snprintf(b, sizeof(b), "list %s%s  %d + %d MY", listSrc_, age.c_str(), (int)pub_.size(), (int)mine_.size());
+        row[7] = b;
+        for (int r = 0; r < kDbgRows; ++r)
+        {
+            const std::string s = kiwi::cut(row[r], 31);
+            {
+                std::lock_guard<std::mutex> g(textMu_);
+                if (dbg_[r] == s) continue;
+                dbg_[r] = s;
+            }
+            set(kDbg0 + r, get(kDbg0 + r) > 0.5f ? 0.0f : 1.0f);
+            notifyHostParameterChanged(kDbg0 + r);
+        }
+    }
+
     // ----- the loop -------------------------------------------------------------------------------
     // A project load restored Receiver as a place in today's list: find the saved receiver by its
     // address and point Receiver (and Region if need be) at it. Listen comes back off either way:
@@ -2650,7 +2954,7 @@ private:
             for (int k = 0; k < (int)idx.size(); ++k)
             {
                 const kiwi::Receiver& r = list_[(size_t)idx[(size_t)k]];
-                if (r.usersMax <= 0 || r.users < r.usersMax) free.push_back(k);
+                if (!r.mine && (r.usersMax <= 0 || r.users < r.usersMax)) free.push_back(k);
             }
         }
         if (free.empty()) return;
@@ -2696,7 +3000,8 @@ private:
     void watchTouches(Clock::time_point now)
     {
         static const int kWatch[] = {kListen, kLevel, kRegion, kReceiver, kMHz, kKHz, kFine, kMode, kGrabLen, kSeekBy, kSpan,
-                                     kBandwidth, kShift, kAgc, kGain, kBlanker, kNotch, kDenoise, kList, kScroll, kStep, kScale, kHiFi};
+                                     kBandwidth, kShift, kAgc, kGain, kBlanker, kNotch, kDenoise, kList, kScroll, kStep, kScale, kHiFi,
+                                     kIp1, kIp2, kIp3, kIp4, kPort};
         static_assert(sizeof(kWatch) / sizeof(kWatch[0]) == sizeof(watched_) / sizeof(watched_[0]), "one remembered value each");
         for (size_t k = 0; k < sizeof(kWatch) / sizeof(kWatch[0]); ++k)
             if (get(kWatch[k]) != watched_[k])
@@ -2716,12 +3021,13 @@ private:
         int seenGrab = evGrab_.load(), seenSt = evStation_.load(), seenCat = evCategory_.load(), seenLab = evLabel_.load();
         int seenUp = evSeekUp_.load(), seenDown = evSeekDown_.load(), seenSpan = evSpan_.load();
         int seenPgUp = evPageUp_.load(), seenPgDown = evPageDown_.load(), seenBack = evBack_.load(), seenDig = evDig_.load();
+        int seenConnect = evConnect_.load(), seenSaveLog = evSaveLog_.load();
         int seenRow[kRows], seenReset = resetGen_.load(), seenTotal = 0;
         bool holding = false;
         Clock::time_point holdAt{};
         auto total = [&] {
             int t = evGrab_.load() + evStation_.load() + evCategory_.load() + evLabel_.load() + evSeekUp_.load() + evSeekDown_.load()
-                  + evSpan_.load() + evPageUp_.load() + evPageDown_.load() + evBack_.load() + evDig_.load();
+                  + evSpan_.load() + evPageUp_.load() + evPageDown_.load() + evBack_.load() + evDig_.load() + evConnect_.load() + evSaveLog_.load();
             for (int r = 0; r < kRows; ++r) t += evRow_[r].load();
             return t;
         };
@@ -2731,6 +3037,7 @@ private:
             seenGrab = evGrab_.load(); seenSt = evStation_.load(); seenCat = evCategory_.load(); seenLab = evLabel_.load();
             seenUp = evSeekUp_.load(); seenDown = evSeekDown_.load(); seenSpan = evSpan_.load();
             seenPgUp = evPageUp_.load(); seenPgDown = evPageDown_.load(); seenBack = evBack_.load(); seenDig = evDig_.load();
+            seenConnect = evConnect_.load(); seenSaveLog = evSaveLog_.load();
             for (int r = 0; r < kRows; ++r) seenRow[r] = evRow_[r].load();
         };
         resync();
@@ -2739,6 +3046,7 @@ private:
         auto lastProcess = Clock::now(), keySince = lastProcess;
         lastTouch_ = lastHand_ = lastProcess;
         std::string rxKey, pendingKey;
+        bool wasListen = false;
         while (!quit_.load())
         {
             const auto now = Clock::now();
@@ -2794,12 +3102,15 @@ private:
             for (int r = 0; r < kRows; ++r)
                 if (fired(evRow_[r], seenRow[r])) { digTry_ = 0; digAfterSurvey_ = false; onRow(r); touched(now); }
             if (fired(evDig_, seenDig)) { onDig(now); touched(now); }
+            if (fired(evConnect_, seenConnect)) { onConnect(now); touched(now); }
+            if (fired(evSaveLog_, seenSaveLog)) { saveLog(); touched(now); }
             if (const int d = grabDone_.exchange(0)) setStatus(d == 1 ? "grabbed " + grabLength_ + ": " + grabFile_ : "cannot write the grab");
             if (relocate_.exchange(false)) relocate();
             if (!freshDone && now >= fresh) { freshDone = true; if (!restored_) spreadOut(); }
             watchTouches(now);
             pending(now);
 
+            if (getBool(kListen) && !wasListen && readMine()) rebuild();   // POWER on: receivers.txt as it is now
             kiwi::Receiver want;
             const bool have = selected(want);
             const std::string key = have ? want.host + ":" + std::to_string(want.port) : "";
@@ -2816,6 +3127,7 @@ private:
             lamp(now);
             history(key, now);
             listView(now);
+            debugRows(now, key);
             const bool listenOn = getBool(kListen);
             if (listenOn && (now - lastTouch_ > kIdle || now - lastHand_ > kHandIdle))   // nobody here: give the slot back
             {
@@ -2826,6 +3138,7 @@ private:
                 else setStatus(why);
                 continue;
             }
+            wasListen = listenOn;
             const bool listen = listenOn && alive && have;
             if (listenOn && !listFetched_) refreshList();
 
@@ -2879,7 +3192,7 @@ private:
     std::atomic<double> srcRate_{0.0};
     std::atomic<int> streamGen_{0};
     std::atomic<int> evStation_{0}, evCategory_{0}, evLabel_{0}, evSeekUp_{0}, evSeekDown_{0}, evGrab_{0}, evSpan_{0};
-    std::atomic<int> evPageUp_{0}, evPageDown_{0}, evBack_{0}, evDig_{0}, evRow_[kRows] = {};
+    std::atomic<int> evPageUp_{0}, evPageDown_{0}, evBack_{0}, evDig_{0}, evConnect_{0}, evSaveLog_{0}, evRow_[kRows] = {};
     std::atomic<uint64_t> blocks_{0};
     std::atomic<int> resetGen_{0};
     std::atomic<bool> binsSkip_{false};
@@ -2889,7 +3202,7 @@ private:
     Clock::time_point barSince_{};
     int lastStation_ = 0;                                // the worker's: where the Station dial was
     int pStation_ = 0, pCategory_ = 0, pLabel_ = 0, pSeekUp_ = 0, pSeekDown_ = 0, pGrab_ = 0, pSpan_ = 0, pScale_ = 0;
-    int pPageUp_ = 0, pPageDown_ = 0, pBack_ = 0, pDig_ = 0, pRow_[kRows] = {};
+    int pPageUp_ = 0, pPageDown_ = 0, pBack_ = 0, pDig_ = 0, pConnect_ = 0, pSaveLog_ = 0, pRow_[kRows] = {};
     int playGen_ = -1;
     bool primed_ = false;
     double readPos_ = 0.0, fill_ = 0.0;
@@ -2934,7 +3247,7 @@ private:
     int link_ = kLinkOff;
     double smeterDbm_ = -127.0, signal_ = 0.0;
     Clock::time_point lastReadout_{}, lastTouch_{}, lastHand_{}, retryAt_{}, onAirSince_{}, lastBlank_{};
-    float watched_[23] = {};
+    float watched_[28] = {};
     Adpcm adpcm_;
     clean::Chain chain_;
     unsigned firedSeen_ = 0;
@@ -2947,6 +3260,19 @@ private:
     int tunedMode_ = -1, tunedLo_ = -1, tunedHi_ = -1, agcSent_ = -1, gainSent_ = -1, hifiSent_ = -1;
     bool wasAdpcm_ = false;                                // the last SND frame was ADPCM
     std::vector<std::string> msgSeen_;
+    // DEBUG: the audio thread's counts, the line's, the list's
+    std::atomic<int> dropouts_{0}, skips_{0};
+    std::atomic<float> speed_{0.0f};                       // the speed trim, -0.01 to 0.01
+    int dropBase_ = 0, skipBase_ = 0, kiwiMaj_ = 0, kiwiMin_ = 0, rxChans_ = 0;
+    uint64_t sndBytes_ = 0;
+    double kbps_ = 0.0;
+    Clock::time_point rateAt_{}, lastDbg_{};
+    std::vector<kiwi::Receiver> pub_, mine_;               // the public list as fetched; receivers.txt
+    std::vector<kiwi::Receiver> typed_;                    // CALLed when receivers.txt could not be written: this session
+    const char* listSrc_ = "none";
+    std::time_t listAt_ = 0;                               // when the public list was fetched; 0 unknown
+    std::mutex logMu_;
+    std::deque<std::string> log_;
     // the list page, as last drawn
     int viewKind_ = -1, viewCat_ = -1, viewRegion_ = -1, viewN_ = -1, viewCur_ = -2;
     int64_t viewSig_ = -1;
@@ -2994,7 +3320,7 @@ private:
     std::mutex listMu_, textMu_;
     std::vector<kiwi::Receiver> list_;
     std::vector<int> byRegion_[kiwi::kNumRegions];
-    std::string peakText_ = kScopeHint, status_;
+    std::string peakText_ = kScopeHint, status_, dbg_[kDbgRows];
 };
 
 MPC_PLUGIN_ENTRY(Skywave)

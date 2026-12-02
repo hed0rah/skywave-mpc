@@ -16,7 +16,8 @@ heard, or tap DIG to go somewhere at random.
 - Copy the folder `databurn - VST - Skywave` into a folder named `VST2 Plugins` at the top of an
   MPC drive, then restart the MPC. Skywave is in the plugin browser under External Plugins.
 
-Grabs go to `Skywave Grabs` at the top of the same drive.
+Grabs go to `Skywave Grabs` at the top of the same drive. Your own receivers (`receivers.txt`) and a saved
+log (`skywave-log.txt`) go there too; see CONFIG.
 
 The operator's manual, DB-WP-009, is `docs/skywave_manual_rally.pdf` (also in `engn`,
 `rally-dark` and `engn-dark`): every page of the panel with its parts numbered, tuning, the
@@ -44,7 +45,8 @@ scope, finding something, GRAB, and every control.
 - **Knobs**: a tap only picks a knob (its Q-Link bank, and the data wheel); the wheel, its Q-Link or
   a double-tap's editor turn it. A tap never moves it.
 - GRAB, BACK and DIG are on every page.
-- **HELP (F5)**, four pages: each page of the panel drawn with its parts numbered and named.
+- **HELP (F5)**, five pages: each page of the panel drawn with its parts numbered and named.
+- **CONFIG (F6)**: your own receivers by address, and the link as numbers.
 
 ## RADIO (F1)
 
@@ -127,6 +129,34 @@ What the receiver sends, and what Skywave does to it after.
 
 The meter shows how many dB the three take out together.
 
+## CONFIG (F6)
+
+Your own receivers, and the link as numbers.
+
+| control | what it does |
+| --- | --- |
+| IP 1-4, Port | a receiver's IPv4 address: tap IP 1, then turn the data wheel, a number a click (or double-tap it for the MPC's number pad). Port lists the usual ones: 8073 (most Kiwis), 8072 to 8080, and 80. |
+| Call | adds the address to `receivers.txt` and points Receiver at it; POWER calls it as any other receiver, with the same manners. |
+| Save Log | writes `skywave-log.txt`: the eight lines below and the last 500 events (calls, redirects, failures, the waterfall, the list). Your own receivers' addresses are masked in it, so it can go in a bug report as it is. |
+| Hi-Fi, Listen, Level | as on CLEAN and RADIO. |
+
+`receivers.txt`, in `Skywave Grabs` at the top of the drive, holds your own receivers, one a line:
+a host name or IPv4 address, `:port` (8073 when left out), then a name if you like. A browser
+address (`http://kiwi.example.org:8073/`) works too, and `#` starts a comment. They are listed
+first in every Region as `MY`, without a place on the map. Skywave reads the file at start and at
+every POWER on, so a receiver added on a computer turns up without a restart. A host name, or a
+port not on the list, goes in by hand. Up to 100.
+
+    # Skywave: your own receivers
+    kiwi.example.org:8073 Back garden
+    192.0.2.10
+
+The eight lines, once a second: the receiver called; its KiwiSDR version, channels and minutes on
+air (or why it is not); ADPCM or 16-bit PCM, the sample rate and the bit rate measured; the jitter
+buffer and its speed trim; dropouts and skips since the call, with the signal in dBm; the owner's
+time limits; the waterfall (open, parked, closed, refused) and its labels; where the receiver list
+came from and how old it is, with how many are yours.
+
 ## Be kind to receivers
 
 Every KiwiSDR is a volunteer's hardware with a few listening slots. Skywave tries to behave like
@@ -136,6 +166,7 @@ a considerate listener:
   leaves out of the list the receivers whose owners allow only web browsers. Two Skywave
   instances in a project are two listeners: two slots.
 - It asks for compressed audio, as a browser does, unless you turn Hi-Fi on.
+- Your own receivers get the same manners as the public ones.
 - A receiver that ends the session after 30 s or more on air, or that says a time limit was
   reached, is not called again until you switch Listen off and on (the status reads `line lost:
   POWER off/on` when the receiver gave no reason: it may have been your network). Busy,

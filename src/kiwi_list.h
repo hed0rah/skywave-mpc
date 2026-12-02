@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -26,6 +27,7 @@ struct Receiver
     double lowKHz = 0.0, highKHz = 30000.0;
     int region = kAll;
     std::string label;              // what the screen shows
+    bool mine = false;              // from receivers.txt or typed on DEBUG: no place on the map, in every region
 };
 
 inline int regionOf(double lat, double lon)
@@ -157,6 +159,55 @@ inline std::vector<Receiver> parse(const std::string& js)
     // west to east, so turning the knob travels across the map
     std::sort(list.begin(), list.end(), [](const Receiver& a, const Receiver& b) { return a.lon < b.lon; });
     return list;
+}
+
+// receivers.txt: one per line, "host[:port] [name]"; # starts a comment; the port is 8073 when left
+// out; a browser address (http://host:port/) is taken too. Entries that are not a host name or an
+// IPv4 address are skipped, and so are repeats; at most 100.
+constexpr size_t kMaxMine = 100;
+
+inline std::vector<Receiver> parseMine(const std::string& text)
+{
+    std::vector<Receiver> out;
+    size_t p = text.rfind("\xEF\xBB\xBF", 0) == 0 ? 3 : 0;      // a byte-order mark from a Windows editor
+    while (p < text.size() && out.size() < kMaxMine)
+    {
+        size_t e = text.find('\n', p);
+        if (e == std::string::npos) e = text.size();
+        std::string line = text.substr(p, e - p);
+        p = e + 1;
+        line = line.substr(0, line.find('#'));
+        for (char& c : line) if (c == '\t' || c == '\r') c = ' ';
+        const size_t a = line.find_first_not_of(' ');
+        if (a == std::string::npos) continue;
+        const size_t b = line.find(' ', a);
+        std::string addr = line.substr(a, b == std::string::npos ? std::string::npos : b - a);
+        std::string name = b == std::string::npos ? "" : screenText(line.substr(b));
+        bool web = false;                                      // a browser address without a port is port 80
+        for (const char* scheme : {"http://", "https://"})
+            if (addr.rfind(scheme, 0) == 0) { addr = addr.substr(std::strlen(scheme)); web = true; }
+        addr = addr.substr(0, addr.find('/'));
+        for (char& c : addr) c = (char)std::tolower((unsigned char)c);
+        Receiver r;
+        if (web) r.port = 80;
+        const size_t colon = addr.rfind(':');
+        r.host = addr.substr(0, colon);
+        if (colon != std::string::npos)
+        {
+            const std::string port = addr.substr(colon + 1);
+            r.port = port.empty() || port.size() > 5 || port.find_first_not_of("0123456789") != std::string::npos ? 0 : std::atoi(port.c_str());
+        }
+        const bool hostOk = !r.host.empty() && r.host.size() <= 253 && r.host.front() != '-' && r.host.front() != '.'
+                            && r.host.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-") == std::string::npos;
+        if (!hostOk || r.port < 1 || r.port > 65535) continue;
+        const std::string key = r.host + ":" + std::to_string(r.port);
+        if (std::any_of(out.begin(), out.end(), [&](const Receiver& o) { return o.host + ":" + std::to_string(o.port) == key; })) continue;
+        r.name = name;
+        r.label = cut("MY " + (name.empty() ? key : name), 24);
+        r.mine = true;
+        out.push_back(std::move(r));
+    }
+    return out;
 }
 
 } // namespace kiwi

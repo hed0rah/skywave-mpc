@@ -1,3 +1,4 @@
 [
-  { "version": "0.6.3", "device": "MPC One (Gen2)", "firmware": "3.10.1", "date": "2026-12-02" }
+  { "version": "0.6.3", "device": "MPC One (Gen2)", "firmware": "3.10.1", "date": "2026-12-02" },
+  { "version": "0.7.0", "device": "MPC One (Gen2)", "firmware": "3.10.1", "date": "2026-12-02" }
 ]

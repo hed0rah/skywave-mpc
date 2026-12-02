@@ -46,7 +46,8 @@ import preview  # noqa: E402  draws a tab from the skin, for the help pages
 skinkit.BUTTONS.update({"listen": ("power_on.png", "power_off.png"), "grab": ("grab.png", "grab.png"),
                         "seekdown": ("seek_down.png", "seek_down.png"), "seekup": ("seek_up.png", "seek_up.png"),
                         "pageup": ("page_up.png", "page_up.png"), "pagedown": ("page_down.png", "page_down.png"),
-                        "back": ("back.png", "back.png"), "dig": ("dig.png", "dig.png")})
+                        "back": ("back.png", "back.png"), "dig": ("dig.png", "dig.png"),
+                        "call": ("call.png", "call.png"), "savelog": ("log.png", "log.png")})
 KEY_IMG = {}                               # a touch key's picture, by parameter: set below
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -64,6 +65,8 @@ WHEEL = LAMP + 1                           # the data wheel's jog: a row a step
 (STEP, TUNE, TUNEPOS, SCALE, SPASSLO, SPASSHI, PEAK, WF0) = range(WHEEL + 1, WHEEL + 9)
 WF_ROWS, WF_COLS, WF_LEVELS = 12, BINS, 12
 HIFI = WF0 + WF_ROWS * WF_COLS             # the receiver's 16-bit audio, or its ADPCM
+(IP1, IP2, IP3, IP4, PORT, CONNECT, SAVELOG, DBG0) = range(HIFI + 1, HIFI + 9)
+DBG_ROWS = 8                               # DEBUG's read-out lines
 KNOB2 = 96                                 # this panel's knobs; skinkit's are 80
 VFO = 132                                  # the tuning knob
 
@@ -151,6 +154,15 @@ LIST_BLOCKS = [
     ("PLAY", [("listen", LISTEN, 88), ("grab", GRAB, 92), ("plate", GRABLEN, 84), ("knob", LEVEL, 96)]),
 ]
 
+# CONFIG, F6: the LIST page's frame, the link as eight lines of numbers in the rows'
+# window; IP 1-4 step 0-255 on the wheel (plateNum: a double-tap or Enter opens the MPC's keypad, untried)
+DBG_HEAD = "CONFIG   THE LINE AS NUMBERS"
+DEBUG_BLOCKS = [
+    ("ADDRESS", [("plateNum", IP1, 84), ("plateNum", IP2, 84), ("plateNum", IP3, 84), ("plateNum", IP4, 84)]),
+    ("CALL", [("plate", PORT, 104), ("call", CONNECT, 92), ("savelog", SAVELOG, 92)]),
+    ("PLAY", [("plate", HIFI, 96), ("listen", LISTEN, 88), ("knob", LEVEL, 96)]),
+]
+
 
 def bar_x(b):
     return X0 + b * COL_W + (COL_W - BAR_W) // 2
@@ -222,7 +234,7 @@ def draw_blocks(img, blocks):
     for b, (bx, by, bw, bh) in zip(blocks, block_bounds(blocks)):
         demarcate(d, (bx + 2, by, bw - 4, bh - 4), b[0])
     for kind, p, x, y, w in cells_xy(blocks):
-        if kind == "plate":
+        if kind in ("plate", "plateNum"):
             window(img, (x + 3, y + 18, w - 6, 50))
 
 
@@ -798,6 +810,31 @@ def draw_list_background():
     return img
 
 
+def draw_debug_background():
+    img = paint(W, H, seed=6)
+    for box in (ROWSW, SIDE, SIDE_STATUS):
+        window(img, box)
+    d = ImageDraw.Draw(img)
+    x0, x1 = ROWSW[0] + 10, ROWSW[0] + ROWSW[2] - 10
+    d.line([(x0, ROWSW[1] + HEAD_H), (x1, ROWSW[1] + HEAD_H)], fill=EL_DIM, width=1)
+    for r in range(1, DBG_ROWS):
+        y = ROW_Y0 + r * ROW_H
+        d.line([(x0, y), (x1, y)], fill=(18, 34, 24), width=1)
+    d.text((ROWSW[0] + 18, ROWSW[1] + HEAD_H / 2), DBG_HEAD, font=font("SemiBold", 17), fill=EL, anchor="lm")
+    tag = font("SemiBold", 10)
+    d.text((SIDE[0] + 12, SIDE[1] + 8), "FREQ", font=tag, fill=(90, 170, 118))
+    d.text((SIDE[0] + 12, SIDE[1] + 96), "RCVR", font=tag, fill=(90, 170, 118))
+    hint = font("Medium", 13)
+    for k, line in enumerate(("IP 1-4: TURN THE WHEEL, OR DOUBLE-TAP", "CALL: THE ADDRESS JOINS RECEIVERS.TXT,",
+                              "LISTED FIRST AS MY", "SAVE LOG: SKYWAVE-LOG.TXT", "BOTH IN SKYWAVE GRABS ON THE DRIVE")):
+        d.text((SIDE[0] + 2, SIDE_STATUS[1] + SIDE_STATUS[3] + 16 + k * 21), line, font=hint, fill=LETTER)
+    draw_blocks(img, DEBUG_BLOCKS)
+    d = ImageDraw.Draw(img)
+    seam(d, 420)
+    screws(d)
+    return img
+
+
 # ----- HELP: each page drawn small, its parts numbered, a legend beside it ------------------------
 # An entry's place is a box (x, y, w, h) on that page, or a parameter, found in the page's blocks.
 
@@ -898,6 +935,23 @@ HELP = [
     ], "LIVE is what this receiver hears now, of the CATEGORY: one sweep of its band, the strongest first, +dB over "
        "the noise. PAGE UP at the top sweeps again. Or the STATIONS of a CATEGORY, the receiver's own LABELS, "
        "or the RECEIVERS of a REGION (8/8 is full). Tap a row to go there; tap the header and turn the wheel to scroll."),
+    ("CONFIG", "F6", DEBUG_BLOCKS, [
+        ((ROWSW[0], ROW_Y0, ROWSW[2], ROW_H * 2), "LINE", "the receiver, its version and channels"),
+        ((ROWSW[0], ROW_Y0 + ROW_H * 2, ROWSW[2], ROW_H), "AUDIO", "ADPCM or 16-bit PCM, rate, kbit/s"),
+        ((ROWSW[0], ROW_Y0 + ROW_H * 3, ROWSW[2], ROW_H * 2), "BUFFER", "fill, speed trim, dropouts, dBm"),
+        ((ROWSW[0], ROW_Y0 + ROW_H * 5, ROWSW[2], ROW_H), "LIMITS", "the owner's time limits"),
+        ((ROWSW[0], ROW_Y0 + ROW_H * 6, ROWSW[2], ROW_H * 2), "SCOPE, LIST", "the waterfall; where the list came from"),
+        (IP1, "IP 1-4", "an IPv4 address: the wheel, a step a click"),
+        (PORT, "PORT", "8073 on most; others in receivers.txt"),
+        (CONNECT, "CALL", "add it as MY and point RECEIVER at it"),
+        (SAVELOG, "SAVE LOG", "these lines and the last 500 events"),
+        (HIFI, "HI-FI", "full 16-bit audio, 4x the data"),
+        (LISTEN, "LISTEN", "on: take a slot; off: give it back"),
+        (LEVEL, "LEVEL", "volume"),
+    ], "Your own receivers, and the link as numbers, once a second. Set an "
+       "address with the wheel (tap IP 1, turn; or double-tap it), pick the PORT, press CALL: it is kept in receivers.txt in the Skywave Grabs "
+       "folder and listed first in every REGION as MY; POWER calls it. Host names go in that file by hand, one a line. "
+       "SAVE LOG writes skywave-log.txt there, for a bug report. The manners hold here too."),
 ]
 HELP_SCALE = 0.62
 HELP_SHOT = (16, 52)                       # where the page's picture sits
@@ -994,7 +1048,21 @@ def cell_component(kind, w):
         return component([act("Mouse Down", "Q-Link"), act("Double Click", "Show Overlay", ov), act("Enter Pressed", "Show Overlay", ov)], kids)
     if kind == "tune":
         return component([act("Mouse Down", "Q-Link")], [focus(w, h), label("name", "Name", rect(0, VFO + 1, w, h - VFO - 1), skinkit.NAME)])
+    if kind == "plateNum":                    # a plate whose editor is the MPC's number pad
+        c = _kit_cell("plateFree", w)
+        for a in c["actions"]:
+            if a["handler"] == "Show Overlay":
+                a["additionalData"] = "numeric overlay"
+        return c
     return _kit_cell(kind, w)
+
+
+def numeric_overlay():
+    actions = [{"version": 1, "onAction": "Focus Lost", "handler": "Focus Lost", "handleName": "Focus Lost", "additionalData": ""}]
+    data = {"version": 1, "version__dup": 1, "actions": actions, "handleName": "Data"}
+    comp = component([], [entry("overlay", "NumericOverlay", data, rect(0, 0, 1280, 800), focus="Yes")], "ff1e1d1e")
+    comp["ignoreMousePresses"] = True
+    return comp
 
 
 skinkit.cell_component = cell_component
@@ -1118,7 +1186,23 @@ def tui(params):
         lst.append(entry("row %d" % (r + 1), "list row", {"version": 1, "handleName": "Data"}, rect(rx, ROW_Y0 + r * ROW_H, rw, ROW_H),
                          {"Data": "Parameter %d" % (ROW0 + r)}))      # no wheel focus: it stays on the header
     list_tab = control_tab("LIST", 3, lst, LIST_BLOCKS, cell_defs, params)
-    return [radio, scope_tab, clean_tab, list_tab], cell_defs
+
+    # CONFIG: the lines in the rows' window (their parameters' text), the register and status beside
+    cell_defs["numeric overlay"] = numeric_overlay()
+    dbg = [image("panel", "debug.png", rect(0, 0, W, H)),
+           label("frequency", "Value", rect(sx + 12, sy + 16, sw - 24, 72), text_style("Nexa", "Light", 42, A_EL, "right verticallyCentred"),
+                 {"Data": "Parameter %d" % DIAL}),
+           label("mode", "Value", rect(sx + 60, sy + 4, sw - 72, 20), text_style("Nexa", "Bold", 15, A_EL_DIM, "right verticallyCentred", "Upper Case"),
+                 {"Data": "Parameter %d" % MODE}),
+           label("receiver", "Value", rect(sx + 12, sy + 108, sw - 24, 34), text_style("Titillium Web", "SemiBold", 19, A_EL, "left verticallyCentred"),
+                 {"Data": "Parameter %d" % RECEIVER}),
+           label("status", "Value", rect(SIDE_STATUS[0] + 12, SIDE_STATUS[1], SIDE_STATUS[2] - 24, SIDE_STATUS[3]),
+                 text_style("Titillium Web", "Regular", 17, A_EL, "left verticallyCentred"), {"Data": "Parameter %d" % STATUS})]
+    for r in range(DBG_ROWS):
+        dbg.append(label("line %d" % (r + 1), "Value", rect(rx + 18, ROW_Y0 + r * ROW_H, rw - 36, ROW_H),
+                         text_style("Titillium Web", "SemiBold", 23, A_EL, "left verticallyCentred"), {"Data": "Parameter %d" % (DBG0 + r)}))
+    debug_tab = control_tab("CONFIG", 5, dbg, DEBUG_BLOCKS, cell_defs, params)
+    return [radio, scope_tab, clean_tab, list_tab, debug_tab], cell_defs
 
 
 def touch_keys(keys, params):
@@ -1167,6 +1251,11 @@ SHOW += [(WF0 + r * WF_COLS + c, round(min(1.0, max([0.0] + [a * (0.75 + 0.25 * 
 SHOW += [(ROW0 + r, t) for r, t in enumerate(["5935.0 AM +50 49m band", "> 9650.0 AM +44 31m band", "4625.0 USB +38 The Buzzer",
                                                "7350.0 AM +37 41m band", "8846.0 USB +33 MWARA NAT-B", "11175.0 USB +30 HFGCS 11175",
                                                "7074.0 USB +28 40m ham", "6604.0 USB +25 NY VOLMET 6604"])]
+SHOW += [(DBG0 + r, t) for r, t in enumerate(["rx kiwi.example.org:8073", "Kiwi v1.902  8 ch  on air 12 min",
+                                               "ADPCM 12000 Hz  49 kbit/s", "buffer 0.35 s  speed +0.08%",
+                                               "dropouts 0  skips 0  -71 dBm", "limits: idle 30 min, day 0 min",
+                                               "waterfall parked  872 labels", "list mirror 3 h  612 + 2 MY"])]
+SHOW += [(IP1, "192"), (IP2, "0"), (IP3, "2"), (IP4, "10"), (PORT, "8073"), (HIFI, "Off")]
 
 
 def main():
@@ -1175,8 +1264,8 @@ def main():
     assert params[BIN0]["name"] == "Bin 1", "build first: params.json is older than the scope's parameters"
     assert len(params) > REMOVED and params[REMOVED]["name"] == "Removed", "build first: params.json is older than the clean page"
     assert params[WHEEL]["name"] == "Wheel", "build first: params.json is older than the wheel"
-    assert len(params) == HIFI + 1 and params[TUNE]["name"] == "Tune" and params[WF0]["name"] == "WF 1.1" and params[HIFI]["name"] == "Hi-Fi", \
-        "build first: params.json is older than Hi-Fi"
+    assert len(params) == DBG0 + DBG_ROWS and params[TUNE]["name"] == "Tune" and params[WF0]["name"] == "WF 1.1" and params[HIFI]["name"] == "Hi-Fi" \
+        and params[IP1]["name"] == "IP 1" and params[DBG0]["name"] == "Debug 1", "build first: params.json is older than DEBUG"
     if not land:                        # start() empties skins/: keep the map panel in memory
         assert os.path.exists(os.path.join(OUT, "panel.png")), "no panel.png to keep: give the land file"
         kept = Image.open(os.path.join(OUT, "panel.png"))
@@ -1206,6 +1295,8 @@ def main():
     dsky_key("PAGE", "down").save(os.path.join(OUT, "page_down.png"))
     dsky_key("BACK", "left").save(os.path.join(OUT, "back.png"))
     dsky_key("DIG").save(os.path.join(OUT, "dig.png"))
+    dsky_key("CALL").save(os.path.join(OUT, "call.png"))
+    dsky_key("LOG").save(os.path.join(OUT, "log.png"))
     for p, (img, name) in {SEEKDOWN: (dsky_key("SEEK", "left", KEY_W, 52), "seek_down_top.png"),
                            SEEKUP: (dsky_key("SEEK", "right", KEY_W, 52), "seek_up_top.png"),
                            BACK: (dsky_key("BACK", "left", KEY_W, 52), "back_top.png"),
@@ -1215,6 +1306,7 @@ def main():
         KEY_IMG[p] = name
     draw_meter(True, LMETER).save(os.path.join(OUT, "list_meter.png"))
     draw_list_background().save(os.path.join(OUT, "list.png"), optimize=True)
+    draw_debug_background().save(os.path.join(OUT, "debug.png"), optimize=True)
     for name, text, colour in (("calling", "CALLING", CAUTION), ("onair", "ON AIR", LETTER), ("fault", "FAULT", WARNING), ("signal", "SIGNAL", EL)):
         tile(text, None).save(os.path.join(OUT, "tile_%s.png" % name))
         tile(text, colour).save(os.path.join(OUT, "tile_%s_on.png" % name))
@@ -1231,13 +1323,17 @@ def main():
     params[WHEEL]["choices"] = [str(k) for k in range(-16, 17)]   # read as an int; its steps make the data wheel go a row a step
     params[TUNE]["choices"] = [str(k) for k in range(-16, 17)]    # and Tune a STEP a step
     params[PEAK]["choices"] = []        # its text is the peak's: the host's sample of it is no list of choices
+    for p in range(DBG0, DBG0 + DBG_ROWS):
+        params[p]["choices"] = []       # lines of text: no list of choices
+    for p in (IP1, IP2, IP3, IP4):
+        params[p]["choices"] = [str(n) for n in range(256)]   # 256 steps: the wheel lands on every octet
     tabs, cell_defs = tui(params)
     write_tui(os.path.join(OUT, "TUI.json"), tabs, cell_defs, params)
     for k in range(len(HELP)):          # the pages as drawn so far, then the help over them
         help_page(k, preview.render(HERE, k + 1, SHOW)).save(os.path.join(OUT, "help_%d.png" % (k + 1)), optimize=True)
-    write_tui(os.path.join(OUT, "TUI.json"), tabs + help_tabs(), cell_defs, params)
+    write_tui(os.path.join(OUT, "TUI.json"), sorted(tabs + help_tabs(), key=lambda t: (t["fnKeyIndex"], t["fnKeySubIndex"])), cell_defs, params)
     write_qlinks(os.path.join(OUT, "Q-Links.json"),
-                 [BLOCKS, SCOPE_BLOCKS, CLEAN_BLOCKS, LIST_BLOCKS] + [(5, k + 1, BLOCKS) for k in range(len(HELP))],
+                 [BLOCKS, SCOPE_BLOCKS, CLEAN_BLOCKS, LIST_BLOCKS, (6, 1, DEBUG_BLOCKS)] + [(5, k + 1, BLOCKS) for k in range(len(HELP))],
                  [p for _, cs in BLOCKS for _, p, _ in cs])
     print("skin written to", OUT)
 

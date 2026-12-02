@@ -39,7 +39,7 @@ import preview  # noqa: E402  draws a page of the skin
 install_glyph_guard()
 
 bm.DOC_ID = "DB-WP-009"
-bm.DOC_REV = "REVISED 11.16.2026"
+bm.DOC_REV = "REVISED 12.02.2026"
 bm.PRODUCT = "SKYWAVE"
 FOOTER = "SKYWAVE"
 
@@ -137,6 +137,10 @@ GAIN_MAX = src_num(r"const double gain = std::min\(([0-9.]+), ")
 GAIN_REF = src_num(r"std::min\([0-9.]+, ([0-9.]+) / peak\)")
 GRAB_MAX_S = src_num(r"\(int64_t\)\(([0-9.]+) \* rate\), held")
 RING_BITS = src_num(r"kGrabRingBits = (\d+)", cast=int)
+PORTS = [int(v) for v in re.search(r"kPorts\[\] = \{([^}]*)\}", SRC).group(1).split(",")]
+PORT_DEFAULT = src_num(r"kPortDefault = (\d+)", cast=int)
+MAX_MINE = src_num(r"kMaxMine = (\d+)", open(os.path.join(PLUG, "src", "kiwi_list.h"), encoding="utf-8").read(), cast=int)
+LOG_LINES = src_num(r"kLogLines = (\d+)", cast=int)
 SEEK_DB = src_num(r"const int strong = rowFloor_ \+ (\d+);", cast=int)
 BAR_DB = src_num(r"rowFloor_ < (\d+)\) \{ setTune", cast=int)
 LAMP_DB = src_num(r"on = was \? over >= [0-9.]+ : over >= ([0-9.]+);")
@@ -179,7 +183,8 @@ def badge(c, x, y, n, r=6.4):
 
 def page_shot(c, k, top):
     """Page k of the skin (from 0), full width, its parts badged as HELP numbers them. Returns its bottom."""
-    img = preview.render(PLUG, k + 1, ms.SHOW).convert("RGB")
+    tab_no = 1 + [t["tabName"] for t in TUI["tabs"]].index(ms.HELP[k][0])    # tabs are in function-key order
+    img = preview.render(PLUG, tab_no, ms.SHOW).convert("RGB")
     w = CW
     s = w / img.width
     h = img.height * s
@@ -496,6 +501,32 @@ def page_list(c, pno, ptotal):
     page_parts(c, pno, ptotal, 3, ["LIST", "F4"], None)
 
 
+def page_config(c, pno, ptotal):
+    bm.blank_page(c)
+    tb = bm.draw_tab(c, ["CONFIG", "F6"])
+    name, key, _, items, para = ms.HELP[4]
+    y = page_shot(c, 4, tb - 18)
+    y = caption(c, M, y - 14, CW, "the CONFIG page (F6), its parts numbered as its own HELP page numbers them.")
+    rows = [["", "PART", "WHAT IT SHOWS OR DOES"]] + [[str(n), t, d] for n, (_, t, d) in enumerate(items, 1)]
+    y = bm.table(c, M, y - 6, [20, 82, CW - 102], rows, size=8, leading=9.6, pad=2.0)
+    y = fig_head(c, y, "YOUR OWN RECEIVERS")
+    y = bm.para(c, M, y, (
+        "Set IP 1 to 4 with the data wheel, a number a click, pick the PORT (" + ", ".join(str(v) for v in PORTS) + "), "
+        "and press CALL. The address goes into receivers.txt in Skywave Grabs at the top of the drive, and RECEIVER "
+        "points at it; POWER calls it, with the same manners as any receiver. The file takes host names and other "
+        f"ports by hand, one a line, up to {MAX_MINE}; Skywave reads it at start and at every POWER on. Its receivers "
+        "head every REGION as MY, without a place on the map."), CW, size=9.0, leading=11.8)
+    c.setFont("Mono", 8)
+    c.setFillColor(bm.TEXT)
+    for k, ln in enumerate(["# Skywave: your own receivers", "kiwi.example.org:8073 Back garden", "192.0.2.10"]):
+        c.drawString(M + 12, y - 12 - k * 10.5, ln)
+    y -= 12 + 3 * 10.5
+    y = bm.para(c, M, y - 6, (
+        f"SAVE LOG writes skywave-log.txt beside it: the eight lines and the last {LOG_LINES} events, with your own "
+        "receivers' addresses masked, ready for a bug report."), CW, size=9.0, leading=11.8)
+    bm.draw_footer(c, pno, ptotal, FOOTER)
+
+
 def page_finding(c, pno, ptotal):
     bm.blank_page(c)
     tb = bm.draw_tab(c, ["FINDING SOMETHING"])
@@ -646,6 +677,13 @@ CONTROL_TEXT = {
     "Tune": "the tuning knob: a STEP a click of the data wheel",
     "Scale": "how the scope's bars and waterfall are scaled",
     "Hi-Fi": "off: the receiver's compressed audio; on: its full 16-bit, four times the data",
+    "IP 1": "CONFIG: the address's first number",
+    "IP 2": "the second",
+    "IP 3": "the third",
+    "IP 4": "the fourth",
+    "Port": "the address's port; any other goes in receivers.txt",
+    "Call": "adds the address as MY and points RECEIVER at it",
+    "Save Log": "writes skywave-log.txt: the CONFIG lines and the last events",
 }
 
 
@@ -659,6 +697,8 @@ def param_range(p):
         return f"{len(ch) - 1} categories, Anything"
     if name in ("Tune",):
         return "a jog: one STEP a click"
+    if re.fullmatch(r"IP \d", name):
+        return "0 to 255"
     if ch:
         return ", ".join(ch) if len(", ".join(ch)) <= 44 else ", ".join(ch[:3]) + f", ... ({len(ch)})"
     m = re.search(r'(?:float|int)Param\("[^"]+", "%s", ([-0-9.f]+), ([-0-9.f]+), [-0-9.f]+(?:, "([^"]*)")?' % re.escape(name), SRC)
@@ -691,11 +731,12 @@ def page_controls(c, pno, ptotal, part):
         wf = sum(1 for p in ro if p["name"].startswith("WF "))
         bins = sum(1 for p in ro if p["name"].startswith("Bin "))
         rws = sum(1 for p in ro if re.fullmatch(r"Row \d+", p["name"]))
-        other = len(ro) - wf - bins - rws
+        dbg = sum(1 for p in ro if re.fullmatch(r"Debug \d+", p["name"]))
+        other = len(ro) - wf - bins - rws - dbg
         y = fig_head(c, y, "READ-OUTS")
         y = bm.para(c, M, y, (
             f"{len(ro)} more parameters carry what the panel draws, written by the plugin and never automated: "
-            f"{bins} scope bars, {wf} waterfall cells ({WF_ROWS} rows of {BINS}), {rws} list rows, and {other} others "
+            f"{bins} scope bars, {wf} waterfall cells ({WF_ROWS} rows of {BINS}), {rws} list rows, {dbg} CONFIG lines, and {other} others "
             "(the status, the dial, the meter, the map's cross, the lamps, the passband's edges, PEAK, the knob's "
             "turn, the data wheel's jog). They are why the plugin reports "
             f"{len(PARAMS)} parameters."), CW, leading=12.5)
@@ -732,10 +773,10 @@ def page_limits(c, pno, ptotal):
         "Send MIDI or play notes: Skywave is a radio on a track, not a pitched instrument. Resample or GRAB it, "
         "then play the sample.",
     ], leading=12.5)
-    y = fig_head(c, y, "KNOWN ISSUES, 11.16.2026")
+    y = fig_head(c, y, "KNOWN ISSUES, 12.02.2026")
     y = bullets(c, y, [
-        "Not yet confirmed on the device: that a tap on a knob hands the data wheel to it, and that TUNE's Q-Link moves "
-        "one step per detent.",
+        "Not yet confirmed on the device: whether the number pad (a double-tap on IP 1 to 4) types the number it shows; "
+        "the data wheel is the sure way.",
         f"The waterfall is {WF_ROWS * BINS} read-out cells updated every {WF_PUSH_MS / 1000:.1f} s. If the MPC lags, or "
         "calls stall while SCOPE is in use, the waterfall is the first suspect: report it.",
         "SPAN names the span asked for when a receiver caps it; the edge labels show the real edges.",
@@ -747,7 +788,7 @@ def page_limits(c, pno, ptotal):
     bm.draw_footer(c, pno, ptotal, FOOTER)
 
 
-PAGES = [page_cover, page_what, page_radio, page_tuning, page_scope, page_reading, page_clean, page_list, page_finding,
+PAGES = [page_cover, page_what, page_radio, page_tuning, page_scope, page_reading, page_clean, page_list, page_config, page_finding,
          page_grab, page_guest, page_controls_1, page_controls_2, page_limits]
 
 
@@ -761,7 +802,12 @@ def verify_claims():
     # the pages: tab names and keys, in the order the manual shows them
     tabs = [(t["tabName"], t["fnKeyIndex"]) for t in TUI["tabs"]]
     assert tabs[:4] == [("RADIO", 0), ("SCOPE", 1), ("CLEAN", 2), ("LIST", 3)], tabs[:4]
-    assert [h[0] for h in ms.HELP] == ["RADIO", "SCOPE", "CLEAN", "LIST"] and [h[1] for h in ms.HELP] == ["F1", "F2", "F3", "F4"]
+    assert [h[0] for h in ms.HELP] == ["RADIO", "SCOPE", "CLEAN", "LIST", "CONFIG"] and [h[1] for h in ms.HELP] == ["F1", "F2", "F3", "F4", "F6"]
+    assert ("CONFIG", 5) in tabs and ("HELP", 4) in tabs
+    # config
+    assert PORTS[PORT_DEFAULT] == 8073 and BY["Port"]["choices"] == [str(v) for v in PORTS]
+    assert MAX_MINE == 100 and LOG_LINES == 500 and "kMineBytes = 65536" in SRC
+    assert "receivers.txt" in README and "masked" in README and '"/receivers.txt"' in SRC
     # receivers and regions
     assert len(RX) > 100 and all(-90 <= r["lat"] <= 90 and -180 <= r["lon"] <= 180 for r in RX)
     assert len(REGIONS) == 7 and REGIONS[0] == "All"
@@ -817,7 +863,7 @@ def verify_claims():
     # controls
     cs = controls()
     assert [p["name"] for p in cs] == list(CONTROL_TEXT), set(p["name"] for p in cs) ^ set(CONTROL_TEXT)
-    assert len(cs) == 34 and len(PARAMS) == 893, (len(cs), len(PARAMS))
+    assert len(cs) == 41 and len(PARAMS) == 908, (len(cs), len(PARAMS))
     for p in cs:
         param_range(p)
     print(f"claims: ok ({len(RX)} receivers, {len(ST)} presets, {len(cs)} controls of {len(PARAMS)} parameters)")
