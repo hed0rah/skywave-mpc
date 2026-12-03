@@ -22,6 +22,7 @@ struct Receiver
     int port = 8073;
     int users = 0, usersMax = 0;     // at the list's last update
     int extApi = -1;                // channels the owner allows clients that are not a browser; -1 not stated
+    int snr = -1;                   // its own measure of 3 to 30 MHz over its noise, dB, at the list's last look; -1 not stated
     double lat = 0.0, lon = 0.0;
     double freqOffsetKHz = 0.0;     // downconverter Kiwis tune at freq - offset
     double lowKHz = 0.0, highKHz = 30000.0;
@@ -91,6 +92,9 @@ inline size_t readString(const std::string& s, size_t i, std::string& out)
 }
 } // namespace detail
 
+constexpr int kMinSnr = 5;      // dB
+constexpr int kGoodSnr = 15;    // what a new instance looks for first
+
 // every active, online receiver with a usable url and gps fix that takes clients like skywave
 inline std::vector<Receiver> parse(const std::string& js)
 {
@@ -120,6 +124,11 @@ inline std::vector<Receiver> parse(const std::string& js)
             else if (key == "users") r.users = std::atoi(val.c_str());
             else if (key == "users_max") r.usersMax = std::atoi(val.c_str());
             else if (key == "ext_api") r.extApi = std::atoi(val.c_str());
+            else if (key == "snr")                                   // "all bands,HF"
+            {
+                const char* hf = std::strchr(val.c_str(), ',');
+                if (hf) r.snr = std::atoi(hf + 1);
+            }
             else if (key == "freq_offset") r.freqOffsetKHz = std::atof(val.c_str());
             else if (key == "bands") bands = val;
             else if (key == "gps") gpsOk = std::sscanf(val.c_str(), " (%lf , %lf)", &r.lat, &r.lon) == 2 && std::isfinite(r.lat) && std::isfinite(r.lon)
@@ -145,9 +154,11 @@ inline std::vector<Receiver> parse(const std::string& js)
         }
         // Left out: a receiver whose owner allows no clients but browsers (ext_api 0; the Kiwi refuses
         // skywave there anyway, it connects as kiwirecorder does), and the downconverter Kiwis, which
-        // listen above 30 MHz where the dial does not go.
+        // listen above 30 MHz where the dial does not go. And the deaf ones, under kMinSnr: they hear
+        // their own noise and little else.
         const bool welcome = r.extApi != 0 && r.freqOffsetKHz == 0.0;
-        if (active && online && gpsOk && urlOk && welcome && !r.host.empty())
+        const bool hears = r.snr < 0 || r.snr >= kMinSnr;
+        if (active && online && gpsOk && urlOk && welcome && hears && !r.host.empty())
         {
             r.region = regionOf(r.lat, r.lon);
             std::string place = !r.loc.empty() ? r.loc : r.name;

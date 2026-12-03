@@ -1,6 +1,6 @@
 # Skywave
 
-An SDR plugin for the Akai MPC, by databurn. It plays live radio from about 700 public KiwiSDR
+An SDR plugin for the Akai MPC, by databurn. It plays live radio from about 650 public KiwiSDR
 receivers (0 to 30 MHz), and GRAB saves the last seconds you heard as a WAV on the drive.
 
 **Download:** the zip under [Releases](https://github.com/hed0rah/skywave-mpc/releases/latest).
@@ -42,8 +42,14 @@ scope, finding something, GRAB, and every control.
   before, like a browser.
 - **SCOPE (F2)** shows the signals around the dial as bars over a waterfall; tap one and the radio
   tunes onto it.
+- **Only noise?** Try another receiver: each shows how well it hears, `17dB` over its own noise
+  (above 15 is good). The deaf ones, under 5 dB, are left out of the list. A new Skywave starts on a
+  free receiver of 15 dB or more, on WWV at 5, 10 or 15 MHz for the hour where the receiver stands.
+  At night the bands under 10 MHz carry; by day, those over it.
 - **Knobs**: a tap only picks a knob (its Q-Link bank, and the data wheel); the wheel, its Q-Link or
   a double-tap's editor turn it. A tap never moves it.
+- **The data wheel tunes on every page**: each page opens with it on TUNE (the frequency wears its
+  frame), so switching pages does not take the tuning away. Tap another control to give it the wheel.
 - GRAB, BACK and DIG are on every page.
 - **HELP (F5)**, five pages: each page of the panel drawn with its parts numbered and named.
 - **CONFIG (F6)**: your own receivers by address, and the link as numbers.
@@ -52,7 +58,7 @@ scope, finding something, GRAB, and every control.
 
 | control | what it does |
 | --- | --- |
-| Region, Receiver | browse the public list. Within a region the receivers run west to east, so turning Receiver travels across the map. Each shows how many listeners it had at the list's last update, `5/8`. |
+| Region, Receiver | browse the public list. Within a region the receivers run west to east, so turning Receiver travels across the map. Each shows how well it hears on HF, in dB over its own noise, and how many listeners it had, both at the list's last update: `17dB 5/8`. |
 | Listen (POWER) | the red power switch beside the lamps on RADIO (a smaller one on the other pages): on takes one listening slot on that receiver, its LED lit; off gives the slot back. |
 | Category, Station | 140 presets in ten categories named for how they sound: Ticks & Time (WWV, CHU, RWM, BPM), Talk & Music (the metre bands, MW, WRMI, WWCR, Radio Havana), Robots & Pilots (Shannon, New York and RAF VOLMET, the North Atlantic families), Fax & Teletype (USCG weather, weather fax from Boston, Point Reyes, New Orleans, Hamburg and Tokyo, DWD RTTY), Buzzers & Odd (the Buzzer, the Pip, the Squeaky Wheel, HFGCS), Ham Chatter, Chirps & Data (FT8 on every band, FT4, WSPR, PSK31, SSTV, Morse), Morse Beacons (NCDXF), Drones (VLF) (the VLF navy transmitters and Alpha, and the LF time signals WWVB, MSF, JJY, DCF77, TDF), CB & Pirates, and Anything, which lets everything through. Category is the filter: Station steps through its stations only, round and round, the LIST rows show its stations and its part of the Live sweep, and DIG stays in it (its bands, and a couple of kHz round each of its presets). Turning Category browses: Station goes to `Dial` while the radio keeps playing. The status says what each station sounds like (`The Buzzer: buzz`). Broadcasters move with the seasons; the metre bands always hold someone. |
 | Tune, Step | the tuning knob: tap it, then turn the data wheel (or its Q-Link), a Step a click. Step is 10, 50, 100 or 500 Hz, 1, 5, 9 or 10 kHz, 100 kHz or 1 MHz. Off its grid, the first click lands on it, as a radio's channel steps do: 5 kHz from 9652.3 goes to 9655, then 9660, so 5 kHz walks the shortwave broadcast channels, 9 kHz Europe's, Africa's and Asia's medium wave and 10 kHz the Americas'. The frequency reads to 10 Hz. A KiwiSDR covers 10 kHz to 30 MHz, so FM broadcast is out of reach. In CW the dial reads the signal's frequency and you hear it as a 500 Hz tone. (MHz, kHz and Fine, which hold the frequency, are still parameters, off the panel.) |
@@ -73,10 +79,11 @@ Resample, arm it and record while Skywave plays. GRAB is for the moment you alre
 
 | control | what it does |
 | --- | --- |
-| List | what the rows show: Stations (the presets of the current Category, with what each sounds like), Labels (the receiver's own station list; it loads once you are listening), Receivers (those of the current Region, with how many listeners each had at the list's last update; `8/8` is full) or Live (what this receiver hears now, loudest first; the first time you pick it on a receiver it sweeps the band). |
+| List | what the rows show: Stations (the presets of the current Category, with what each sounds like), Labels (the receiver's own station list; it loads once you are listening), Receivers (those of the current Region, with how well each hears and how many listeners it had at the list's last update; `17dB 8/8` is full), Live (what this receiver hears now, loudest first; the first time you pick it on a receiver it sweeps the band) or Favs (the places FAV kept). |
 | Category, Region | which stations and which part of Live, which receivers. Category does not retune: a row tap does. Region moves the radio to that region's receiver (with POWER on it calls it a second later). |
 | the header, Page Up, Page Down | tap the header, then turn the data wheel: a row a step. Page Up and Down move eight rows. The header says where you are: `Talk & Music  1-8 of 24`, `Live 3 min ago  1-8 of 120`, `Ham Chatter live  1-8 of 12`. Page Up at the top of Live sweeps again. |
 | Back, Dig | as on RADIO. |
+| Fav | keeps this place, the receiver, frequency and mode, in `favourites.txt` in `Skywave Grabs` (up to 100); tapped again on the same place, forgets it. List on Favs shows them; a row tap goes back, calling that receiver if POWER is on. |
 | rows | tap one to go there. `>` marks where the radio is; the rows follow it when it moves. |
 
 Beside the rows: the frequency, the receiver, the status, the signal meter and the four lamps.
@@ -135,17 +142,20 @@ Your own receivers, and the link as numbers.
 
 | control | what it does |
 | --- | --- |
-| IP 1-4, Port | a receiver's IPv4 address: tap IP 1, then turn the data wheel, a number a click (or double-tap it for the MPC's number pad). Port lists the usual ones: 8073 (most Kiwis), 8072 to 8080, and 80. |
+| keypad, Address | type a receiver's IPv4 address on the page's own keys: digits, `.`, `:` and a port after it (8073 when left out), DEL and CLR. The window above shows it as typed: `192.0.2.10:8073`. |
 | Call | adds the address to `receivers.txt` and points Receiver at it; POWER calls it as any other receiver, with the same manners. |
+| Sync | on: the radio stays silent while the MPC is stopped and comes in when you press PLAY (a 4 ms fade), so a resample starts on the downbeat. GRAB still takes the radio while it waits. The status reads `SYNC: waits for PLAY`. |
 | Save Log | writes `skywave-log.txt`: the eight lines below and the last 500 events (calls, redirects, failures, the waterfall, the list). Your own receivers' addresses are masked in it, so it can go in a bug report as it is. |
 | Hi-Fi, Listen, Level | as on CLEAN and RADIO. |
+
+The frequency is in the header, and the data wheel tunes there as on every page.
 
 `receivers.txt`, in `Skywave Grabs` at the top of the drive, holds your own receivers, one a line:
 a host name or IPv4 address, `:port` (8073 when left out), then a name if you like. A browser
 address (`http://kiwi.example.org:8073/`) works too, and `#` starts a comment. They are listed
 first in every Region as `MY`, without a place on the map. Skywave reads the file at start and at
-every POWER on, so a receiver added on a computer turns up without a restart. A host name, or a
-port not on the list, goes in by hand. Up to 100.
+every POWER on, so a receiver added on a computer turns up without a restart. A host name goes in
+by hand. Up to 100.
 
     # Skywave: your own receivers
     kiwi.example.org:8073 Back garden
@@ -167,10 +177,10 @@ a considerate listener:
   instances in a project are two listeners: two slots.
 - It asks for compressed audio, as a browser does, unless you turn Hi-Fi on.
 - Your own receivers get the same manners as the public ones.
-- A receiver that ends the session after 30 s or more on air, or that says a time limit was
-  reached, is not called again until you switch Listen off and on (the status reads `line lost:
-  POWER off/on` when the receiver gave no reason: it may have been your network). Busy,
-  password-only and down receivers are treated the same.
+- A receiver that says a time limit was reached, or that its admin ended the session, is not
+  called again until you switch Listen off and on. A line lost without a word (it may have been
+  your network) is called again three times, 10, 20 and 40 s later, then left until Listen goes
+  off and on. Busy and password-only receivers are left alone the same way.
 - A call that fails waits 5, 10, 20, then 40 s before the next, and gives up after five.
 - Turning Receiver does not call every receiver it passes: it waits for the knob to rest a second.
 - A Live sweep is one waterfall for a few seconds, of the receiver you are on; one is made when

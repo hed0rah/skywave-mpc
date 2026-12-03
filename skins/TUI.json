@@ -1840,6 +1840,57 @@
      }
     },
     {
+     "key": "tune spot 392 52",
+     "value": {
+      "version": 2,
+      "actions": [],
+      "backgroundData": {
+       "version": 1,
+       "focussed": {
+        "version": 1,
+        "colour": "0",
+        "image": ""
+       },
+       "unfocussed": {
+        "version": 1,
+        "colour": "0",
+        "image": ""
+       }
+      },
+      "ignoreMousePresses": false,
+      "disableCoarseDataWheel": false,
+      "componentsData": [
+       {
+        "version": 2,
+        "componentData": {
+         "version": 1,
+         "name": "focus",
+         "type": "Focus",
+         "data": {
+          "version": 1,
+          "backgroundColour": "14000000",
+          "outlineColour": "ffffba34",
+          "backgroundInset": 2.0,
+          "outlineThickness": 2.0
+         }
+        },
+        "handle remapping": {
+         "version": 1,
+         "map": []
+        },
+        "bounds": {
+         "version": 1,
+         "acceptsHWFocus": "No",
+         "showWhenDataModelInvalid": "Show",
+         "whenVisible": "WhenFocussed",
+         "boundsType": "Absolute",
+         "bounds": "0 0 392 52"
+        }
+       }
+      ]
+     }
+    },
+    {
      "key": "cell_seekdown_84",
      "value": {
       "version": 2,
@@ -2606,6 +2657,57 @@
      }
     },
     {
+     "key": "tune spot 392 58",
+     "value": {
+      "version": 2,
+      "actions": [],
+      "backgroundData": {
+       "version": 1,
+       "focussed": {
+        "version": 1,
+        "colour": "0",
+        "image": ""
+       },
+       "unfocussed": {
+        "version": 1,
+        "colour": "0",
+        "image": ""
+       }
+      },
+      "ignoreMousePresses": false,
+      "disableCoarseDataWheel": false,
+      "componentsData": [
+       {
+        "version": 2,
+        "componentData": {
+         "version": 1,
+         "name": "focus",
+         "type": "Focus",
+         "data": {
+          "version": 1,
+          "backgroundColour": "14000000",
+          "outlineColour": "ffffba34",
+          "backgroundInset": 2.0,
+          "outlineThickness": 2.0
+         }
+        },
+        "handle remapping": {
+         "version": 1,
+         "map": []
+        },
+        "bounds": {
+         "version": 1,
+         "acceptsHWFocus": "No",
+         "showWhenDataModelInvalid": "Show",
+         "whenVisible": "WhenFocussed",
+         "boundsType": "Absolute",
+         "bounds": "0 0 392 58"
+        }
+       }
+      ]
+     }
+    },
+    {
      "key": "cell_plate_120",
      "value": {
       "version": 2,
@@ -3300,6 +3402,57 @@
          "whenVisible": "WhenFocussed",
          "boundsType": "Absolute",
          "bounds": "0 0 860 40"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "key": "tune spot 340 92",
+     "value": {
+      "version": 2,
+      "actions": [],
+      "backgroundData": {
+       "version": 1,
+       "focussed": {
+        "version": 1,
+        "colour": "0",
+        "image": ""
+       },
+       "unfocussed": {
+        "version": 1,
+        "colour": "0",
+        "image": ""
+       }
+      },
+      "ignoreMousePresses": false,
+      "disableCoarseDataWheel": false,
+      "componentsData": [
+       {
+        "version": 2,
+        "componentData": {
+         "version": 1,
+         "name": "focus",
+         "type": "Focus",
+         "data": {
+          "version": 1,
+          "backgroundColour": "14000000",
+          "outlineColour": "ffffba34",
+          "backgroundInset": 2.0,
+          "outlineThickness": 2.0
+         }
+        },
+        "handle remapping": {
+         "version": 1,
+         "map": []
+        },
+        "bounds": {
+         "version": 1,
+         "acceptsHWFocus": "No",
+         "showWhenDataModelInvalid": "Show",
+         "whenVisible": "WhenFocussed",
+         "boundsType": "Absolute",
+         "bounds": "0 0 340 92"
         }
        }
       ]
@@ -4204,250 +4357,7 @@
      }
     },
     {
-     "key": "numeric overlay",
-     "value": {
-      "version": 2,
-      "actions": [],
-      "backgroundData": {
-       "version": 1,
-       "focussed": {
-        "version": 1,
-        "colour": "ff1e1d1e",
-        "image": ""
-       },
-       "unfocussed": {
-        "version": 1,
-        "colour": "ff1e1d1e",
-        "image": ""
-       }
-      },
-      "ignoreMousePresses": true,
-      "disableCoarseDataWheel": false,
-      "componentsData": [
-       {
-        "version": 2,
-        "componentData": {
-         "version": 1,
-         "name": "overlay",
-         "type": "NumericOverlay",
-         "data": {
-          "version": 1,
-          "version": 1,
-          "actions": [
-           {
-            "version": 1,
-            "onAction": "Focus Lost",
-            "handler": "Focus Lost",
-            "handleName": "Focus Lost",
-            "additionalData": ""
-           }
-          ],
-          "handleName": "Data"
-         }
-        },
-        "handle remapping": {
-         "version": 1,
-         "map": []
-        },
-        "bounds": {
-         "version": 1,
-         "acceptsHWFocus": "Yes",
-         "showWhenDataModelInvalid": "Show",
-         "whenVisible": "Always",
-         "boundsType": "Absolute",
-         "bounds": "0 0 1280 800"
-        }
-       }
-      ]
-     }
-    },
-    {
-     "key": "cell_plateNum_84",
-     "value": {
-      "version": 2,
-      "actions": [
-       {
-        "version": 1,
-        "onAction": "Mouse Down",
-        "handler": "Q-Link",
-        "handleName": "Data",
-        "additionalData": ""
-       },
-       {
-        "version": 1,
-        "onAction": "Double Click",
-        "handler": "Show Overlay",
-        "handleName": "Data",
-        "additionalData": "numeric overlay"
-       },
-       {
-        "version": 1,
-        "onAction": "Enter Pressed",
-        "handler": "Show Overlay",
-        "handleName": "Data",
-        "additionalData": "numeric overlay"
-       }
-      ],
-      "backgroundData": {
-       "version": 1,
-       "focussed": {
-        "version": 1,
-        "colour": "0",
-        "image": ""
-       },
-       "unfocussed": {
-        "version": 1,
-        "colour": "0",
-        "image": ""
-       }
-      },
-      "ignoreMousePresses": false,
-      "disableCoarseDataWheel": false,
-      "componentsData": [
-       {
-        "version": 2,
-        "componentData": {
-         "version": 1,
-         "name": "focus",
-         "type": "Focus",
-         "data": {
-          "version": 1,
-          "backgroundColour": "14000000",
-          "outlineColour": "ffffba34",
-          "backgroundInset": 2.0,
-          "outlineThickness": 2.0
-         }
-        },
-        "handle remapping": {
-         "version": 1,
-         "map": []
-        },
-        "bounds": {
-         "version": 1,
-         "acceptsHWFocus": "No",
-         "showWhenDataModelInvalid": "Show",
-         "whenVisible": "WhenFocussed",
-         "boundsType": "Absolute",
-         "bounds": "0 0 84 150"
-        }
-       },
-       {
-        "version": 2,
-        "componentData": {
-         "version": 1,
-         "name": "shown",
-         "type": "Label",
-         "data": {
-          "version": 1,
-          "textStyle": {
-           "version": 1,
-           "font": {
-            "version": 1,
-            "name": "Titillium Web",
-            "style": "SemiBold",
-            "height": 18.0
-           },
-           "colour": "ff68ff96",
-           "justification": "horizontallyCentred verticallyCentred",
-           "case": "Original"
-          },
-          "type": "Value",
-          "handleName": "Data"
-         }
-        },
-        "handle remapping": {
-         "version": 1,
-         "map": []
-        },
-        "bounds": {
-         "version": 1,
-         "acceptsHWFocus": "No",
-         "showWhenDataModelInvalid": "Show",
-         "whenVisible": "Always",
-         "boundsType": "Absolute",
-         "bounds": "6 18 72 50"
-        }
-       },
-       {
-        "version": 2,
-        "componentData": {
-         "version": 1,
-         "name": "value",
-         "type": "Knob",
-         "data": {
-          "version": 4,
-          "knobType": "ValueSlider",
-          "textStyle": {
-           "version": 1,
-           "font": {
-            "version": 1,
-            "name": "Titillium Web",
-            "style": "SemiBold",
-            "height": 18.0
-           },
-           "colour": "00000000",
-           "justification": "horizontallyCentred verticallyCentred",
-           "case": "Original"
-          },
-          "dragOrientation": "Vertical",
-          "handleName": "Data"
-         }
-        },
-        "handle remapping": {
-         "version": 1,
-         "map": []
-        },
-        "bounds": {
-         "version": 1,
-         "acceptsHWFocus": "No",
-         "showWhenDataModelInvalid": "Show",
-         "whenVisible": "Always",
-         "boundsType": "Absolute",
-         "bounds": "6 18 72 50"
-        }
-       },
-       {
-        "version": 2,
-        "componentData": {
-         "version": 1,
-         "name": "name",
-         "type": "Label",
-         "data": {
-          "version": 1,
-          "textStyle": {
-           "version": 1,
-           "font": {
-            "version": 1,
-            "name": "Nexa",
-            "style": "Bold",
-            "height": 14.0
-           },
-           "colour": "ffecece6",
-           "justification": "horizontallyCentred verticallyCentred",
-           "case": "Original"
-          },
-          "type": "Name",
-          "handleName": "Data"
-         }
-        },
-        "handle remapping": {
-         "version": 1,
-         "map": []
-        },
-        "bounds": {
-         "version": 1,
-         "acceptsHWFocus": "No",
-         "showWhenDataModelInvalid": "Show",
-         "whenVisible": "Always",
-         "boundsType": "Absolute",
-         "bounds": "0 92 84 22"
-        }
-       }
-      ]
-     }
-    },
-    {
-     "key": "cell_call_92",
+     "key": "cell_fav_84",
      "value": {
       "version": 2,
       "actions": [
@@ -4506,7 +4416,7 @@
          "showWhenDataModelInvalid": "Show",
          "whenVisible": "WhenFocussed",
          "boundsType": "Absolute",
-         "bounds": "0 0 92 150"
+         "bounds": "0 0 84 150"
         }
        },
        {
@@ -4517,8 +4427,8 @@
          "type": "Button",
          "data": {
           "version": 2,
-          "onImage": "call.png",
-          "offImage": "call.png",
+          "onImage": "fav.png",
+          "offImage": "fav.png",
           "buttonId": 1,
           "numButtonsInGroup": 1,
           "handleName": "Data",
@@ -4535,7 +4445,7 @@
          "showWhenDataModelInvalid": "Show",
          "whenVisible": "Always",
          "boundsType": "Absolute",
-         "bounds": "4.0 14 84 66"
+         "bounds": "0.0 14 84 66"
         }
        },
        {
@@ -4572,7 +4482,58 @@
          "showWhenDataModelInvalid": "Show",
          "whenVisible": "Always",
          "boundsType": "Absolute",
-         "bounds": "0 92 92 22"
+         "bounds": "0 92 84 22"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "key": "tune spot 306 36",
+     "value": {
+      "version": 2,
+      "actions": [],
+      "backgroundData": {
+       "version": 1,
+       "focussed": {
+        "version": 1,
+        "colour": "0",
+        "image": ""
+       },
+       "unfocussed": {
+        "version": 1,
+        "colour": "0",
+        "image": ""
+       }
+      },
+      "ignoreMousePresses": false,
+      "disableCoarseDataWheel": false,
+      "componentsData": [
+       {
+        "version": 2,
+        "componentData": {
+         "version": 1,
+         "name": "focus",
+         "type": "Focus",
+         "data": {
+          "version": 1,
+          "backgroundColour": "14000000",
+          "outlineColour": "ffffba34",
+          "backgroundInset": 2.0,
+          "outlineThickness": 2.0
+         }
+        },
+        "handle remapping": {
+         "version": 1,
+         "map": []
+        },
+        "bounds": {
+         "version": 1,
+         "acceptsHWFocus": "No",
+         "showWhenDataModelInvalid": "Show",
+         "whenVisible": "WhenFocussed",
+         "boundsType": "Absolute",
+         "bounds": "0 0 306 36"
         }
        }
       ]
@@ -4867,7 +4828,8 @@
      "Stations",
      "Labels",
      "Receivers",
-     "Live"
+     "Live",
+     "Favs"
     ]
    },
    {
@@ -5013,1050 +4975,6 @@
     ]
    },
    {
-    "key": "Parameter 893",
-    "value": [
-     "0",
-     "1",
-     "2",
-     "3",
-     "4",
-     "5",
-     "6",
-     "7",
-     "8",
-     "9",
-     "10",
-     "11",
-     "12",
-     "13",
-     "14",
-     "15",
-     "16",
-     "17",
-     "18",
-     "19",
-     "20",
-     "21",
-     "22",
-     "23",
-     "24",
-     "25",
-     "26",
-     "27",
-     "28",
-     "29",
-     "30",
-     "31",
-     "32",
-     "33",
-     "34",
-     "35",
-     "36",
-     "37",
-     "38",
-     "39",
-     "40",
-     "41",
-     "42",
-     "43",
-     "44",
-     "45",
-     "46",
-     "47",
-     "48",
-     "49",
-     "50",
-     "51",
-     "52",
-     "53",
-     "54",
-     "55",
-     "56",
-     "57",
-     "58",
-     "59",
-     "60",
-     "61",
-     "62",
-     "63",
-     "64",
-     "65",
-     "66",
-     "67",
-     "68",
-     "69",
-     "70",
-     "71",
-     "72",
-     "73",
-     "74",
-     "75",
-     "76",
-     "77",
-     "78",
-     "79",
-     "80",
-     "81",
-     "82",
-     "83",
-     "84",
-     "85",
-     "86",
-     "87",
-     "88",
-     "89",
-     "90",
-     "91",
-     "92",
-     "93",
-     "94",
-     "95",
-     "96",
-     "97",
-     "98",
-     "99",
-     "100",
-     "101",
-     "102",
-     "103",
-     "104",
-     "105",
-     "106",
-     "107",
-     "108",
-     "109",
-     "110",
-     "111",
-     "112",
-     "113",
-     "114",
-     "115",
-     "116",
-     "117",
-     "118",
-     "119",
-     "120",
-     "121",
-     "122",
-     "123",
-     "124",
-     "125",
-     "126",
-     "127",
-     "128",
-     "129",
-     "130",
-     "131",
-     "132",
-     "133",
-     "134",
-     "135",
-     "136",
-     "137",
-     "138",
-     "139",
-     "140",
-     "141",
-     "142",
-     "143",
-     "144",
-     "145",
-     "146",
-     "147",
-     "148",
-     "149",
-     "150",
-     "151",
-     "152",
-     "153",
-     "154",
-     "155",
-     "156",
-     "157",
-     "158",
-     "159",
-     "160",
-     "161",
-     "162",
-     "163",
-     "164",
-     "165",
-     "166",
-     "167",
-     "168",
-     "169",
-     "170",
-     "171",
-     "172",
-     "173",
-     "174",
-     "175",
-     "176",
-     "177",
-     "178",
-     "179",
-     "180",
-     "181",
-     "182",
-     "183",
-     "184",
-     "185",
-     "186",
-     "187",
-     "188",
-     "189",
-     "190",
-     "191",
-     "192",
-     "193",
-     "194",
-     "195",
-     "196",
-     "197",
-     "198",
-     "199",
-     "200",
-     "201",
-     "202",
-     "203",
-     "204",
-     "205",
-     "206",
-     "207",
-     "208",
-     "209",
-     "210",
-     "211",
-     "212",
-     "213",
-     "214",
-     "215",
-     "216",
-     "217",
-     "218",
-     "219",
-     "220",
-     "221",
-     "222",
-     "223",
-     "224",
-     "225",
-     "226",
-     "227",
-     "228",
-     "229",
-     "230",
-     "231",
-     "232",
-     "233",
-     "234",
-     "235",
-     "236",
-     "237",
-     "238",
-     "239",
-     "240",
-     "241",
-     "242",
-     "243",
-     "244",
-     "245",
-     "246",
-     "247",
-     "248",
-     "249",
-     "250",
-     "251",
-     "252",
-     "253",
-     "254",
-     "255"
-    ]
-   },
-   {
-    "key": "Parameter 894",
-    "value": [
-     "0",
-     "1",
-     "2",
-     "3",
-     "4",
-     "5",
-     "6",
-     "7",
-     "8",
-     "9",
-     "10",
-     "11",
-     "12",
-     "13",
-     "14",
-     "15",
-     "16",
-     "17",
-     "18",
-     "19",
-     "20",
-     "21",
-     "22",
-     "23",
-     "24",
-     "25",
-     "26",
-     "27",
-     "28",
-     "29",
-     "30",
-     "31",
-     "32",
-     "33",
-     "34",
-     "35",
-     "36",
-     "37",
-     "38",
-     "39",
-     "40",
-     "41",
-     "42",
-     "43",
-     "44",
-     "45",
-     "46",
-     "47",
-     "48",
-     "49",
-     "50",
-     "51",
-     "52",
-     "53",
-     "54",
-     "55",
-     "56",
-     "57",
-     "58",
-     "59",
-     "60",
-     "61",
-     "62",
-     "63",
-     "64",
-     "65",
-     "66",
-     "67",
-     "68",
-     "69",
-     "70",
-     "71",
-     "72",
-     "73",
-     "74",
-     "75",
-     "76",
-     "77",
-     "78",
-     "79",
-     "80",
-     "81",
-     "82",
-     "83",
-     "84",
-     "85",
-     "86",
-     "87",
-     "88",
-     "89",
-     "90",
-     "91",
-     "92",
-     "93",
-     "94",
-     "95",
-     "96",
-     "97",
-     "98",
-     "99",
-     "100",
-     "101",
-     "102",
-     "103",
-     "104",
-     "105",
-     "106",
-     "107",
-     "108",
-     "109",
-     "110",
-     "111",
-     "112",
-     "113",
-     "114",
-     "115",
-     "116",
-     "117",
-     "118",
-     "119",
-     "120",
-     "121",
-     "122",
-     "123",
-     "124",
-     "125",
-     "126",
-     "127",
-     "128",
-     "129",
-     "130",
-     "131",
-     "132",
-     "133",
-     "134",
-     "135",
-     "136",
-     "137",
-     "138",
-     "139",
-     "140",
-     "141",
-     "142",
-     "143",
-     "144",
-     "145",
-     "146",
-     "147",
-     "148",
-     "149",
-     "150",
-     "151",
-     "152",
-     "153",
-     "154",
-     "155",
-     "156",
-     "157",
-     "158",
-     "159",
-     "160",
-     "161",
-     "162",
-     "163",
-     "164",
-     "165",
-     "166",
-     "167",
-     "168",
-     "169",
-     "170",
-     "171",
-     "172",
-     "173",
-     "174",
-     "175",
-     "176",
-     "177",
-     "178",
-     "179",
-     "180",
-     "181",
-     "182",
-     "183",
-     "184",
-     "185",
-     "186",
-     "187",
-     "188",
-     "189",
-     "190",
-     "191",
-     "192",
-     "193",
-     "194",
-     "195",
-     "196",
-     "197",
-     "198",
-     "199",
-     "200",
-     "201",
-     "202",
-     "203",
-     "204",
-     "205",
-     "206",
-     "207",
-     "208",
-     "209",
-     "210",
-     "211",
-     "212",
-     "213",
-     "214",
-     "215",
-     "216",
-     "217",
-     "218",
-     "219",
-     "220",
-     "221",
-     "222",
-     "223",
-     "224",
-     "225",
-     "226",
-     "227",
-     "228",
-     "229",
-     "230",
-     "231",
-     "232",
-     "233",
-     "234",
-     "235",
-     "236",
-     "237",
-     "238",
-     "239",
-     "240",
-     "241",
-     "242",
-     "243",
-     "244",
-     "245",
-     "246",
-     "247",
-     "248",
-     "249",
-     "250",
-     "251",
-     "252",
-     "253",
-     "254",
-     "255"
-    ]
-   },
-   {
-    "key": "Parameter 895",
-    "value": [
-     "0",
-     "1",
-     "2",
-     "3",
-     "4",
-     "5",
-     "6",
-     "7",
-     "8",
-     "9",
-     "10",
-     "11",
-     "12",
-     "13",
-     "14",
-     "15",
-     "16",
-     "17",
-     "18",
-     "19",
-     "20",
-     "21",
-     "22",
-     "23",
-     "24",
-     "25",
-     "26",
-     "27",
-     "28",
-     "29",
-     "30",
-     "31",
-     "32",
-     "33",
-     "34",
-     "35",
-     "36",
-     "37",
-     "38",
-     "39",
-     "40",
-     "41",
-     "42",
-     "43",
-     "44",
-     "45",
-     "46",
-     "47",
-     "48",
-     "49",
-     "50",
-     "51",
-     "52",
-     "53",
-     "54",
-     "55",
-     "56",
-     "57",
-     "58",
-     "59",
-     "60",
-     "61",
-     "62",
-     "63",
-     "64",
-     "65",
-     "66",
-     "67",
-     "68",
-     "69",
-     "70",
-     "71",
-     "72",
-     "73",
-     "74",
-     "75",
-     "76",
-     "77",
-     "78",
-     "79",
-     "80",
-     "81",
-     "82",
-     "83",
-     "84",
-     "85",
-     "86",
-     "87",
-     "88",
-     "89",
-     "90",
-     "91",
-     "92",
-     "93",
-     "94",
-     "95",
-     "96",
-     "97",
-     "98",
-     "99",
-     "100",
-     "101",
-     "102",
-     "103",
-     "104",
-     "105",
-     "106",
-     "107",
-     "108",
-     "109",
-     "110",
-     "111",
-     "112",
-     "113",
-     "114",
-     "115",
-     "116",
-     "117",
-     "118",
-     "119",
-     "120",
-     "121",
-     "122",
-     "123",
-     "124",
-     "125",
-     "126",
-     "127",
-     "128",
-     "129",
-     "130",
-     "131",
-     "132",
-     "133",
-     "134",
-     "135",
-     "136",
-     "137",
-     "138",
-     "139",
-     "140",
-     "141",
-     "142",
-     "143",
-     "144",
-     "145",
-     "146",
-     "147",
-     "148",
-     "149",
-     "150",
-     "151",
-     "152",
-     "153",
-     "154",
-     "155",
-     "156",
-     "157",
-     "158",
-     "159",
-     "160",
-     "161",
-     "162",
-     "163",
-     "164",
-     "165",
-     "166",
-     "167",
-     "168",
-     "169",
-     "170",
-     "171",
-     "172",
-     "173",
-     "174",
-     "175",
-     "176",
-     "177",
-     "178",
-     "179",
-     "180",
-     "181",
-     "182",
-     "183",
-     "184",
-     "185",
-     "186",
-     "187",
-     "188",
-     "189",
-     "190",
-     "191",
-     "192",
-     "193",
-     "194",
-     "195",
-     "196",
-     "197",
-     "198",
-     "199",
-     "200",
-     "201",
-     "202",
-     "203",
-     "204",
-     "205",
-     "206",
-     "207",
-     "208",
-     "209",
-     "210",
-     "211",
-     "212",
-     "213",
-     "214",
-     "215",
-     "216",
-     "217",
-     "218",
-     "219",
-     "220",
-     "221",
-     "222",
-     "223",
-     "224",
-     "225",
-     "226",
-     "227",
-     "228",
-     "229",
-     "230",
-     "231",
-     "232",
-     "233",
-     "234",
-     "235",
-     "236",
-     "237",
-     "238",
-     "239",
-     "240",
-     "241",
-     "242",
-     "243",
-     "244",
-     "245",
-     "246",
-     "247",
-     "248",
-     "249",
-     "250",
-     "251",
-     "252",
-     "253",
-     "254",
-     "255"
-    ]
-   },
-   {
-    "key": "Parameter 896",
-    "value": [
-     "0",
-     "1",
-     "2",
-     "3",
-     "4",
-     "5",
-     "6",
-     "7",
-     "8",
-     "9",
-     "10",
-     "11",
-     "12",
-     "13",
-     "14",
-     "15",
-     "16",
-     "17",
-     "18",
-     "19",
-     "20",
-     "21",
-     "22",
-     "23",
-     "24",
-     "25",
-     "26",
-     "27",
-     "28",
-     "29",
-     "30",
-     "31",
-     "32",
-     "33",
-     "34",
-     "35",
-     "36",
-     "37",
-     "38",
-     "39",
-     "40",
-     "41",
-     "42",
-     "43",
-     "44",
-     "45",
-     "46",
-     "47",
-     "48",
-     "49",
-     "50",
-     "51",
-     "52",
-     "53",
-     "54",
-     "55",
-     "56",
-     "57",
-     "58",
-     "59",
-     "60",
-     "61",
-     "62",
-     "63",
-     "64",
-     "65",
-     "66",
-     "67",
-     "68",
-     "69",
-     "70",
-     "71",
-     "72",
-     "73",
-     "74",
-     "75",
-     "76",
-     "77",
-     "78",
-     "79",
-     "80",
-     "81",
-     "82",
-     "83",
-     "84",
-     "85",
-     "86",
-     "87",
-     "88",
-     "89",
-     "90",
-     "91",
-     "92",
-     "93",
-     "94",
-     "95",
-     "96",
-     "97",
-     "98",
-     "99",
-     "100",
-     "101",
-     "102",
-     "103",
-     "104",
-     "105",
-     "106",
-     "107",
-     "108",
-     "109",
-     "110",
-     "111",
-     "112",
-     "113",
-     "114",
-     "115",
-     "116",
-     "117",
-     "118",
-     "119",
-     "120",
-     "121",
-     "122",
-     "123",
-     "124",
-     "125",
-     "126",
-     "127",
-     "128",
-     "129",
-     "130",
-     "131",
-     "132",
-     "133",
-     "134",
-     "135",
-     "136",
-     "137",
-     "138",
-     "139",
-     "140",
-     "141",
-     "142",
-     "143",
-     "144",
-     "145",
-     "146",
-     "147",
-     "148",
-     "149",
-     "150",
-     "151",
-     "152",
-     "153",
-     "154",
-     "155",
-     "156",
-     "157",
-     "158",
-     "159",
-     "160",
-     "161",
-     "162",
-     "163",
-     "164",
-     "165",
-     "166",
-     "167",
-     "168",
-     "169",
-     "170",
-     "171",
-     "172",
-     "173",
-     "174",
-     "175",
-     "176",
-     "177",
-     "178",
-     "179",
-     "180",
-     "181",
-     "182",
-     "183",
-     "184",
-     "185",
-     "186",
-     "187",
-     "188",
-     "189",
-     "190",
-     "191",
-     "192",
-     "193",
-     "194",
-     "195",
-     "196",
-     "197",
-     "198",
-     "199",
-     "200",
-     "201",
-     "202",
-     "203",
-     "204",
-     "205",
-     "206",
-     "207",
-     "208",
-     "209",
-     "210",
-     "211",
-     "212",
-     "213",
-     "214",
-     "215",
-     "216",
-     "217",
-     "218",
-     "219",
-     "220",
-     "221",
-     "222",
-     "223",
-     "224",
-     "225",
-     "226",
-     "227",
-     "228",
-     "229",
-     "230",
-     "231",
-     "232",
-     "233",
-     "234",
-     "235",
-     "236",
-     "237",
-     "238",
-     "239",
-     "240",
-     "241",
-     "242",
-     "243",
-     "244",
-     "245",
-     "246",
-     "247",
-     "248",
-     "249",
-     "250",
-     "251",
-     "252",
-     "253",
-     "254",
-     "255"
-    ]
-   },
-   {
     "key": "Parameter 897",
     "value": [
      "80",
@@ -6080,6 +4998,118 @@
    },
    {
     "key": "Parameter 899",
+    "value": [
+     "Off",
+     "On"
+    ]
+   },
+   {
+    "key": "Parameter 908",
+    "value": [
+     "Off",
+     "On"
+    ]
+   },
+   {
+    "key": "Parameter 909",
+    "value": [
+     "Off",
+     "On"
+    ]
+   },
+   {
+    "key": "Parameter 911",
+    "value": [
+     "Off",
+     "On"
+    ]
+   },
+   {
+    "key": "Parameter 912",
+    "value": [
+     "Off",
+     "On"
+    ]
+   },
+   {
+    "key": "Parameter 913",
+    "value": [
+     "Off",
+     "On"
+    ]
+   },
+   {
+    "key": "Parameter 914",
+    "value": [
+     "Off",
+     "On"
+    ]
+   },
+   {
+    "key": "Parameter 915",
+    "value": [
+     "Off",
+     "On"
+    ]
+   },
+   {
+    "key": "Parameter 916",
+    "value": [
+     "Off",
+     "On"
+    ]
+   },
+   {
+    "key": "Parameter 917",
+    "value": [
+     "Off",
+     "On"
+    ]
+   },
+   {
+    "key": "Parameter 918",
+    "value": [
+     "Off",
+     "On"
+    ]
+   },
+   {
+    "key": "Parameter 919",
+    "value": [
+     "Off",
+     "On"
+    ]
+   },
+   {
+    "key": "Parameter 920",
+    "value": [
+     "Off",
+     "On"
+    ]
+   },
+   {
+    "key": "Parameter 921",
+    "value": [
+     "Off",
+     "On"
+    ]
+   },
+   {
+    "key": "Parameter 922",
+    "value": [
+     "Off",
+     "On"
+    ]
+   },
+   {
+    "key": "Parameter 923",
+    "value": [
+     "Off",
+     "On"
+    ]
+   },
+   {
+    "key": "Parameter 924",
     "value": [
      "Off",
      "On"
@@ -7130,6 +6160,35 @@
         "whenVisible": "Always",
         "boundsType": "Absolute",
         "bounds": "0 0 1280 628"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
+        "name": "tune spot",
+        "type": "tune spot 392 52",
+        "data": {
+         "version": 1,
+         "handleName": "Data"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 118"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "Yes",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "28 314 392 52"
        }
       },
       {
@@ -35580,6 +34639,35 @@
        "version": 2,
        "componentData": {
         "version": 1,
+        "name": "tune spot",
+        "type": "tune spot 392 58",
+        "data": {
+         "version": 1,
+         "handleName": "Data"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 118"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "Yes",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "28 342 392 58"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
         "name": "pass hi",
         "type": "Slider",
         "data": {
@@ -36460,6 +35548,35 @@
         "whenVisible": "Always",
         "boundsType": "Absolute",
         "bounds": "0 0 1280 628"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
+        "name": "tune spot",
+        "type": "tune spot 340 92",
+        "data": {
+         "version": 1,
+         "handleName": "Data"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 118"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "Yes",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "912 26 340 92"
        }
       },
       {
@@ -37365,8 +36482,8 @@
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "Grab Len",
-        "type": "cell_plate_84",
+        "name": "Fav",
+        "type": "cell_fav_84",
         "data": {
          "version": 1,
          "handleName": "Data"
@@ -37377,7 +36494,7 @@
         "map": [
          {
           "key": "Data",
-          "value": "Parameter 10"
+          "value": "Parameter 909"
          }
         ]
        },
@@ -37751,7 +36868,36 @@
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "frequency",
+        "name": "tune spot",
+        "type": "tune spot 306 36",
+        "data": {
+         "version": 1,
+         "handleName": "Data"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 118"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "Yes",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "570 24 306 36"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
+        "name": "address",
         "type": "Label",
         "data": {
          "version": 1,
@@ -37761,91 +36907,7 @@
            "version": 1,
            "name": "Nexa",
            "style": "Light",
-           "height": 42.0
-          },
-          "colour": "ff68ff96",
-          "justification": "right verticallyCentred",
-          "case": "Original"
-         },
-         "type": "Value",
-         "handleName": "Data"
-        }
-       },
-       "handle remapping": {
-        "version": 1,
-        "map": [
-         {
-          "key": "Data",
-          "value": "Parameter 12"
-         }
-        ]
-       },
-       "bounds": {
-        "version": 1,
-        "acceptsHWFocus": "No",
-        "showWhenDataModelInvalid": "Show",
-        "whenVisible": "Always",
-        "boundsType": "Absolute",
-        "bounds": "920 38 324 72"
-       }
-      },
-      {
-       "version": 2,
-       "componentData": {
-        "version": 1,
-        "name": "mode",
-        "type": "Label",
-        "data": {
-         "version": 1,
-         "textStyle": {
-          "version": 1,
-          "font": {
-           "version": 1,
-           "name": "Nexa",
-           "style": "Bold",
-           "height": 15.0
-          },
-          "colour": "ff4fb876",
-          "justification": "right verticallyCentred",
-          "case": "Upper Case"
-         },
-         "type": "Value",
-         "handleName": "Data"
-        }
-       },
-       "handle remapping": {
-        "version": 1,
-        "map": [
-         {
-          "key": "Data",
-          "value": "Parameter 8"
-         }
-        ]
-       },
-       "bounds": {
-        "version": 1,
-        "acceptsHWFocus": "No",
-        "showWhenDataModelInvalid": "Show",
-        "whenVisible": "Always",
-        "boundsType": "Absolute",
-        "bounds": "968 26 276 20"
-       }
-      },
-      {
-       "version": 2,
-       "componentData": {
-        "version": 1,
-        "name": "receiver",
-        "type": "Label",
-        "data": {
-         "version": 1,
-         "textStyle": {
-          "version": 1,
-          "font": {
-           "version": 1,
-           "name": "Titillium Web",
-           "style": "SemiBold",
-           "height": 19.0
+           "height": 30.0
           },
           "colour": "ff68ff96",
           "justification": "left verticallyCentred",
@@ -37860,7 +36922,7 @@
         "map": [
          {
           "key": "Data",
-          "value": "Parameter 3"
+          "value": "Parameter 910"
          }
         ]
        },
@@ -37870,7 +36932,7 @@
         "showWhenDataModelInvalid": "Show",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "920 130 324 34"
+        "bounds": "920 36 324 46"
        }
       },
       {
@@ -37912,7 +36974,559 @@
         "showWhenDataModelInvalid": "Show",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "920 190 324 52"
+        "bounds": "920 96 324 44"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
+        "name": "key key 7",
+        "type": "Button",
+        "data": {
+         "version": 2,
+         "onImage": "pad_7.png",
+         "offImage": "pad_7.png",
+         "buttonId": 1,
+         "numButtonsInGroup": 1,
+         "handleName": "Data",
+         "gestureBehaviour": "Instant"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 918"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "No",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "908 156 81 58"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
+        "name": "key key 8",
+        "type": "Button",
+        "data": {
+         "version": 2,
+         "onImage": "pad_8.png",
+         "offImage": "pad_8.png",
+         "buttonId": 1,
+         "numButtonsInGroup": 1,
+         "handleName": "Data",
+         "gestureBehaviour": "Instant"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 919"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "No",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "997 156 81 58"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
+        "name": "key key 9",
+        "type": "Button",
+        "data": {
+         "version": 2,
+         "onImage": "pad_9.png",
+         "offImage": "pad_9.png",
+         "buttonId": 1,
+         "numButtonsInGroup": 1,
+         "handleName": "Data",
+         "gestureBehaviour": "Instant"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 920"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "No",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "1086 156 81 58"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
+        "name": "key key del",
+        "type": "Button",
+        "data": {
+         "version": 2,
+         "onImage": "pad_12.png",
+         "offImage": "pad_12.png",
+         "buttonId": 1,
+         "numButtonsInGroup": 1,
+         "handleName": "Data",
+         "gestureBehaviour": "Instant"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 923"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "No",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "1175 156 81 58"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
+        "name": "key key 4",
+        "type": "Button",
+        "data": {
+         "version": 2,
+         "onImage": "pad_4.png",
+         "offImage": "pad_4.png",
+         "buttonId": 1,
+         "numButtonsInGroup": 1,
+         "handleName": "Data",
+         "gestureBehaviour": "Instant"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 915"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "No",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "908 220 81 58"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
+        "name": "key key 5",
+        "type": "Button",
+        "data": {
+         "version": 2,
+         "onImage": "pad_5.png",
+         "offImage": "pad_5.png",
+         "buttonId": 1,
+         "numButtonsInGroup": 1,
+         "handleName": "Data",
+         "gestureBehaviour": "Instant"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 916"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "No",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "997 220 81 58"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
+        "name": "key key 6",
+        "type": "Button",
+        "data": {
+         "version": 2,
+         "onImage": "pad_6.png",
+         "offImage": "pad_6.png",
+         "buttonId": 1,
+         "numButtonsInGroup": 1,
+         "handleName": "Data",
+         "gestureBehaviour": "Instant"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 917"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "No",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "1086 220 81 58"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
+        "name": "key key clr",
+        "type": "Button",
+        "data": {
+         "version": 2,
+         "onImage": "pad_13.png",
+         "offImage": "pad_13.png",
+         "buttonId": 1,
+         "numButtonsInGroup": 1,
+         "handleName": "Data",
+         "gestureBehaviour": "Instant"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 924"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "No",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "1175 220 81 58"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
+        "name": "key key 1",
+        "type": "Button",
+        "data": {
+         "version": 2,
+         "onImage": "pad_1.png",
+         "offImage": "pad_1.png",
+         "buttonId": 1,
+         "numButtonsInGroup": 1,
+         "handleName": "Data",
+         "gestureBehaviour": "Instant"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 912"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "No",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "908 284 81 58"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
+        "name": "key key 2",
+        "type": "Button",
+        "data": {
+         "version": 2,
+         "onImage": "pad_2.png",
+         "offImage": "pad_2.png",
+         "buttonId": 1,
+         "numButtonsInGroup": 1,
+         "handleName": "Data",
+         "gestureBehaviour": "Instant"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 913"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "No",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "997 284 81 58"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
+        "name": "key key 3",
+        "type": "Button",
+        "data": {
+         "version": 2,
+         "onImage": "pad_3.png",
+         "offImage": "pad_3.png",
+         "buttonId": 1,
+         "numButtonsInGroup": 1,
+         "handleName": "Data",
+         "gestureBehaviour": "Instant"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 914"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "No",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "1086 284 81 58"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
+        "name": "key key :",
+        "type": "Button",
+        "data": {
+         "version": 2,
+         "onImage": "pad_11.png",
+         "offImage": "pad_11.png",
+         "buttonId": 1,
+         "numButtonsInGroup": 1,
+         "handleName": "Data",
+         "gestureBehaviour": "Instant"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 922"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "No",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "1175 284 81 58"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
+        "name": "key key 0",
+        "type": "Button",
+        "data": {
+         "version": 2,
+         "onImage": "pad_0.png",
+         "offImage": "pad_0.png",
+         "buttonId": 1,
+         "numButtonsInGroup": 1,
+         "handleName": "Data",
+         "gestureBehaviour": "Instant"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 911"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "No",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "908 348 81 58"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
+        "name": "key key .",
+        "type": "Button",
+        "data": {
+         "version": 2,
+         "onImage": "pad_10.png",
+         "offImage": "pad_10.png",
+         "buttonId": 1,
+         "numButtonsInGroup": 1,
+         "handleName": "Data",
+         "gestureBehaviour": "Instant"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 921"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "No",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "997 348 81 58"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
+        "name": "key call",
+        "type": "Button",
+        "data": {
+         "version": 2,
+         "onImage": "pad_call.png",
+         "offImage": "pad_call.png",
+         "buttonId": 1,
+         "numButtonsInGroup": 1,
+         "handleName": "Data",
+         "gestureBehaviour": "Instant"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 898"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "No",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "1086 348 170 58"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
+        "name": "frequency",
+        "type": "Label",
+        "data": {
+         "version": 1,
+         "textStyle": {
+          "version": 1,
+          "font": {
+           "version": 1,
+           "name": "Nexa",
+           "style": "Light",
+           "height": 30.0
+          },
+          "colour": "ff68ff96",
+          "justification": "right verticallyCentred",
+          "case": "Original"
+         },
+         "type": "Value",
+         "handleName": "Data"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 12"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "No",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "570 24 306 36"
        }
       },
       {
@@ -38255,8 +37869,8 @@
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "IP 1",
-        "type": "cell_plateNum_84",
+        "name": "Hi-Fi",
+        "type": "cell_plate_96",
         "data": {
          "version": 1,
          "handleName": "Data"
@@ -38267,7 +37881,7 @@
         "map": [
          {
           "key": "Data",
-          "value": "Parameter 893"
+          "value": "Parameter 892"
          }
         ]
        },
@@ -38277,15 +37891,15 @@
         "showWhenDataModelInvalid": "Hide",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "18 466 84 150"
+        "bounds": "18 466 96 150"
        }
       },
       {
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "IP 2",
-        "type": "cell_plateNum_84",
+        "name": "Sync",
+        "type": "cell_plate_96",
         "data": {
          "version": 1,
          "handleName": "Data"
@@ -38296,7 +37910,7 @@
         "map": [
          {
           "key": "Data",
-          "value": "Parameter 894"
+          "value": "Parameter 908"
          }
         ]
        },
@@ -38306,123 +37920,7 @@
         "showWhenDataModelInvalid": "Hide",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "108 466 84 150"
-       }
-      },
-      {
-       "version": 2,
-       "componentData": {
-        "version": 1,
-        "name": "IP 3",
-        "type": "cell_plateNum_84",
-        "data": {
-         "version": 1,
-         "handleName": "Data"
-        }
-       },
-       "handle remapping": {
-        "version": 1,
-        "map": [
-         {
-          "key": "Data",
-          "value": "Parameter 895"
-         }
-        ]
-       },
-       "bounds": {
-        "version": 1,
-        "acceptsHWFocus": "Yes",
-        "showWhenDataModelInvalid": "Hide",
-        "whenVisible": "Always",
-        "boundsType": "Absolute",
-        "bounds": "198 466 84 150"
-       }
-      },
-      {
-       "version": 2,
-       "componentData": {
-        "version": 1,
-        "name": "IP 4",
-        "type": "cell_plateNum_84",
-        "data": {
-         "version": 1,
-         "handleName": "Data"
-        }
-       },
-       "handle remapping": {
-        "version": 1,
-        "map": [
-         {
-          "key": "Data",
-          "value": "Parameter 896"
-         }
-        ]
-       },
-       "bounds": {
-        "version": 1,
-        "acceptsHWFocus": "Yes",
-        "showWhenDataModelInvalid": "Hide",
-        "whenVisible": "Always",
-        "boundsType": "Absolute",
-        "bounds": "288 466 84 150"
-       }
-      },
-      {
-       "version": 2,
-       "componentData": {
-        "version": 1,
-        "name": "Port",
-        "type": "cell_plate_104",
-        "data": {
-         "version": 1,
-         "handleName": "Data"
-        }
-       },
-       "handle remapping": {
-        "version": 1,
-        "map": [
-         {
-          "key": "Data",
-          "value": "Parameter 897"
-         }
-        ]
-       },
-       "bounds": {
-        "version": 1,
-        "acceptsHWFocus": "Yes",
-        "showWhenDataModelInvalid": "Hide",
-        "whenVisible": "Always",
-        "boundsType": "Absolute",
-        "bounds": "388 466 104 150"
-       }
-      },
-      {
-       "version": 2,
-       "componentData": {
-        "version": 1,
-        "name": "Call",
-        "type": "cell_call_92",
-        "data": {
-         "version": 1,
-         "handleName": "Data"
-        }
-       },
-       "handle remapping": {
-        "version": 1,
-        "map": [
-         {
-          "key": "Data",
-          "value": "Parameter 898"
-         }
-        ]
-       },
-       "bounds": {
-        "version": 1,
-        "acceptsHWFocus": "Yes",
-        "showWhenDataModelInvalid": "Hide",
-        "whenVisible": "Always",
-        "boundsType": "Absolute",
-        "bounds": "498 466 92 150"
+        "bounds": "120 466 96 150"
        }
       },
       {
@@ -38451,36 +37949,7 @@
         "showWhenDataModelInvalid": "Hide",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "596 466 92 150"
-       }
-      },
-      {
-       "version": 2,
-       "componentData": {
-        "version": 1,
-        "name": "Hi-Fi",
-        "type": "cell_plate_96",
-        "data": {
-         "version": 1,
-         "handleName": "Data"
-        }
-       },
-       "handle remapping": {
-        "version": 1,
-        "map": [
-         {
-          "key": "Data",
-          "value": "Parameter 892"
-         }
-        ]
-       },
-       "bounds": {
-        "version": 1,
-        "acceptsHWFocus": "Yes",
-        "showWhenDataModelInvalid": "Hide",
-        "whenVisible": "Always",
-        "boundsType": "Absolute",
-        "bounds": "704 466 96 150"
+        "bounds": "222 466 92 150"
        }
       },
       {
@@ -38509,7 +37978,7 @@
         "showWhenDataModelInvalid": "Hide",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "806 466 88 150"
+        "bounds": "330 466 88 150"
        }
       },
       {
@@ -38538,15 +38007,14 @@
         "showWhenDataModelInvalid": "Hide",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "900 466 96 150"
+        "bounds": "424 466 96 150"
        }
       }
      ]
     },
     "qlinkBoundsData": [
-     "12 432 366 188",
-     "382 432 312 188",
-     "698 432 304 188"
+     "12 432 308 188",
+     "324 432 202 188"
     ]
    }
   ]

@@ -5,9 +5,10 @@
     python3 fetch_list.py --out PATH      # write PATH instead (the copy databurn.org serves)
 
 The list (rx.linkfanel.net/kiwisdr_com.js, generated from kiwisdr.com/public) carries everything
-each owner publishes: names, places, antennas, contact details. skywave reads eleven fields, so
+each owner publishes: names, places, antennas, contact details. skywave reads twelve fields, so
 the shipped copy keeps those and nothing else, and leaves out receivers it would never call
-(inactive, offline, browsers only, or listening above 30 MHz through a downconverter), nor those
+(inactive, offline, browsers only, listening above 30 MHz through a downconverter, or deaf: under
+MIN_SNR dB over its own noise on HF, by its own measure), nor those
 whose owners asked to be left out (DENY). The
 plugin's own refresh on the MPC fetches databurn.org/mpc/receivers.js, written by this script
 from cron, and falls back to the full list when that is missing or its epoch line is three days
@@ -22,7 +23,8 @@ import time
 import urllib.request
 
 URL = "http://rx.linkfanel.net/kiwisdr_com.js"
-KEEP = ("name", "loc", "status", "offline", "users", "users_max", "ext_api", "freq_offset", "bands", "gps", "url")
+KEEP = ("name", "loc", "status", "offline", "users", "users_max", "ext_api", "freq_offset", "bands", "gps", "url", "snr")
+MIN_SNR = 5                                                # kiwi_list.h's kMinSnr
 # receivers whose owners asked to be left out, as "host:port" (lower case; port 80 when the url has none)
 DENY = set()
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Content", "receivers.js")
@@ -46,6 +48,9 @@ def wanted(r):
     try:
         offset = float(r.get("freq_offset", "0") or 0)
     except (TypeError, ValueError):
+        return False
+    snr = re.match(r"\d+,(\d+)", str(r.get("snr", "")))   # "all bands,HF"; unstated: kept
+    if snr and int(snr.group(1)) < MIN_SNR:
         return False
     return (r.get("status") == "active" and r.get("offline") == "no" and r.get("ext_api", "1") != "0"
             and offset == 0.0 and str(r.get("url", "")).startswith("http://") and address(str(r["url"])) not in DENY)

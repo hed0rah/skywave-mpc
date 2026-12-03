@@ -16,9 +16,12 @@
 //   the SIGNAL lamp    lit when the dial stands 10 dB over the band's noise
 //   HELP (F5)          every page with its controls named
 //   CONFIG (F6)        the link as numbers (format, bit rate, buffer, dropouts, limits, waterfall,
-//                      list); an IPv4 address and port typed on the number pad and CALLed, kept in
-//                      <drive>/Skywave Grabs/receivers.txt with any receivers added there by hand
-//                      (they head every Region as MY); SAVE LOG writes the last 500 events there too
+//                      list); an IPv4 address and port typed on the page's own keypad and CALLed, kept
+//                      in <drive>/Skywave Grabs/receivers.txt with any receivers added there by hand
+//                      (they head every Region as MY); SAVE LOG writes the last 500 events there too;
+//                      SYNC plays the radio only while the MPC plays, so a resample starts on its downbeat
+//   FAV (LIST)         keeps the receiver, frequency and mode in favourites.txt beside receivers.txt;
+//                      List's Favs shows them, a tap goes back
 //
 // Threads: a worker owns the network (list download, the Kiwi websocket, keepalives, grabs).
 // It cleans the receiver's audio (about 12 kHz, mono) and pushes it into a ring; process()
@@ -26,10 +29,11 @@
 // receiver's clock.
 //
 // Manners, because every receiver is somebody's hardware and its slots are few: one slot,
-// introduced as skywave-mpc; receivers whose owners allow only browsers are left out of the list;
+// introduced as skywave-mpc; receivers whose owners allow only browsers are left out of the list,
+// and so are those that hear under 5 dB over their own noise (the list says, dB beside each);
 // a receiver that ends the session (a time limit, an admin) is not called again until Listen is
 // switched off and on; a call that fails waits longer each time (5, 10, 20, 40 s) and gives up
-// after five; the knob must rest a second on a receiver before it is called; the waterfall is
+// after five; a line lost without a word is called again three times (10, 20, 40 s), no more; the knob must rest a second on a receiver before it is called; the waterfall is
 // opened only when something needs it (the scope, labels, a Live sweep) and sends nothing while
 // unused; and Listen switches itself off after 30 minutes in which nothing was touched.
 
@@ -167,6 +171,7 @@ const Station kStations[] = {
     {"Pirates 6925", 6925.0, kAM, kCatCb}, {"Pirates 6930 USB", 6930.0, kUSB, kCatCb},
 };
 constexpr int kNumStations = (int)(sizeof(kStations) / sizeof(kStations[0]));
+constexpr int kWwv5 = 2, kWwv10 = 3, kWwv15 = 4;   // kStations' rows; WWV 10 is Station's default
 inline bool stationIn(int k, int c) { return k > 0 && k < kNumStations && (c == kCatAny || kStations[k].cat == c); }
 
 // where a category is on the air: its bands, and a couple of kHz round each of its presets
@@ -232,6 +237,10 @@ constexpr int kNumSpans = (int)(sizeof(kSpanZoom) / sizeof(kSpanZoom[0]));
 constexpr int kPorts[] = {80, 8072, 8073, 8074, 8075, 8076, 8077, 8078, 8079, 8080};
 constexpr int kPortDefault = 2;    // 8073
 inline std::vector<std::string> portNames() { std::vector<std::string> v; for (int p : kPorts) v.push_back(std::to_string(p)); return v; }
+// CONFIG's keypad, in parameter order: the digits, then the address's punctuation and two edits
+const char* const kKeyNames[] = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ".", ":", "DEL", "CLR"};
+constexpr int kKeyDel = 12, kKeyClr = 13;
+constexpr size_t kAddrMax = 21;    // 255.255.255.255:65535
 inline double spanKHz(int zoom, double fullKHz = 30000.0) { return fullKHz / (double)(1 << std::clamp(zoom, 0, 14)); }
 
 // IMA ADPCM, as the Kiwi sends it with compression on: low nibble first
@@ -276,15 +285,17 @@ public:
                   kList, kScroll, kPageUp, kPageDown, kBack, kDig, kRow0, kLamp = kRow0 + 8, kWheel,
                   kStep, kTune, kTunePos, kScale, kScopePassLo, kScopePassHi, kPeak, kWf0,
                   kHiFi = kWf0 + 12 * 64, kIp1, kIp2, kIp3, kIp4, kPort, kConnect, kSaveLog, kDbg0,
-                  kNumParams = kDbg0 + 8 };
-    static constexpr int kDbgRows = kNumParams - kDbg0;      // the DEBUG page's read-out lines
+                  kSync = kDbg0 + 8, kFav, kAddr, kKey0, kNumParams = kKey0 + 14 };
+    static constexpr int kDbgRows = kSync - kDbg0;          // CONFIG's read-out lines
+    static constexpr int kKeys = kNumParams - kKey0;        // CONFIG's keypad
+    static_assert(kKeys == sizeof(kKeyNames) / sizeof(kKeyNames[0]), "a parameter for every key");
     static constexpr int kBins = 64;                          // the scope's bars
     static constexpr int kWfRows = 12, kWfCols = kBins;       // the waterfall under them, the newest row on top
     static constexpr int kWfLevels = 12;                      // its cells' shades, the film strip's frames
     static_assert(kHiFi == kWf0 + kWfRows * kWfCols, "a parameter for every waterfall cell");
     static constexpr int kWheelMid = 16;
     static constexpr int kRows = 8;                           // the list page's rows
-    enum ListKind { kListStations, kListLabels, kListReceivers, kListLive };
+    enum ListKind { kListStations, kListLabels, kListReceivers, kListLive, kListFavs };
     enum Link { kLinkOff, kLinkCalling, kLinkOnAir, kLinkFault };
 
     static constexpr int kSrcBits = 17;                       // 131072 samples, 10.9 s at 12 kHz
@@ -299,7 +310,7 @@ public:
         i.name = "Skywave";
         i.vendor = "databurn";
         i.uniqueId = MPC_FOURCC('d', 'b', 'S', 'k');   // == "uid" in plugin.json
-        i.version = 700;   // 0.7.0
+        i.version = 702;   // 0.7.1
         i.isInstrument = true;
         i.numInputs = 0;
         i.numOutputs = 2;
@@ -362,7 +373,7 @@ public:
         readout(choiceParam("notching", "Notching", {"Off", "On"}, 0));
         readout(floatParam("removed", "Removed", 0.0f, 1.0f, 0.0f, "", 2));     // what the cleanup takes out, 0 to 20 dB
         // the list page and the two ways out of a dead end: back where you were, or somewhere new
-        addParam(choiceParam("list", "List", {"Stations", "Labels", "Receivers", "Live"}, kListStations));
+        addParam(choiceParam("list", "List", {"Stations", "Labels", "Receivers", "Live", "Favs"}, kListStations));
         addParam(intParam("scroll", "Scroll", 0, 1023, 0));                   // the top row; its text is where you are in the list
         addParam(boolParam("pageup", "Page Up", false));
         addParam(boolParam("pagedown", "Page Down", false));
@@ -390,13 +401,19 @@ public:
                                    ("WF " + std::to_string(r + 1) + "." + std::to_string(c + 1)).c_str(), 0.0f, 1.0f, 0.0f, "", 2));
         // the receiver's 16-bit audio, about 192 kbit/s; off, its ADPCM, a quarter of that, as a browser takes
         addParam(boolParam("hifi", "Hi-Fi", false));
-        // DEBUG: an address typed on the number pad, CALL to add it and point Receiver at it, SAVE LOG
-        for (int k = 1; k <= 4; ++k) addParam(intParam(("ip" + std::to_string(k)).c_str(), ("IP " + std::to_string(k)).c_str(), 0, 255, 0));
-        addParam(choiceParam("port", "Port", portNames(), kPortDefault));   // the usual ports; any other in receivers.txt
-        addParam(boolParam("connect", "Call", false));
+        // CONFIG. IP 1-4 and Port were 0.7.0's address on the data wheel: the keypad's text replaced
+        // them, and they stay, unread, for the parameter order
+        for (int k = 1; k <= 4; ++k) readout(intParam(("ip" + std::to_string(k)).c_str(), ("IP " + std::to_string(k)).c_str(), 0, 255, 0));
+        readout(choiceParam("port", "Port", portNames(), kPortDefault));
+        addParam(boolParam("connect", "Call", false));                       // the typed address becomes a MY receiver
         addParam(boolParam("savelog", "Save Log", false));
         for (int r = 0; r < kDbgRows; ++r)                                     // their text is the line; the value flips to redraw it
             readout(floatParam(("dbg" + std::to_string(r)).c_str(), ("Debug " + std::to_string(r + 1)).c_str(), 0.0f, 1.0f, 0.0f, "", 0));
+        addParam(boolParam("sync", "Sync", false));                          // the radio heard only while the MPC plays
+        addParam(boolParam("fav", "Fav", false));                            // a tap keeps or forgets this place
+        readout(floatParam("addr", "Address", 0.0f, 1.0f, 0.0f, "", 0));     // the keypad's text; the value flips to redraw it
+        for (int k = 0; k < kKeys; ++k)                                        // a tap flips one
+            readout(boolParam(("key" + std::to_string(k)).c_str(), (std::string("Key ") + kKeyNames[k]).c_str(), false));
         if (numParams() != kNumParams) mpc::log("skywave: parameter count mismatch");
 
         srcRing_.assign((size_t)kSrcLen, 0.0f);
@@ -465,6 +482,7 @@ public:
         if (index == kStatus) { std::lock_guard<std::mutex> g(textMu_); out = status_; return true; }
         if (index == kPeak) { std::lock_guard<std::mutex> g(textMu_); out = peakText_; return true; }
         if (index >= kDbg0 && index < kDbg0 + kDbgRows) { std::lock_guard<std::mutex> g(textMu_); out = dbg_[index - kDbg0]; return true; }
+        if (index == kAddr) { std::lock_guard<std::mutex> g(textMu_); out = addr_ + "_"; return true; }   // a cursor after it
         if (index == kScopeLo || index == kScopeHi)
         {
             const double c = dialKHz(getInt(kMHz), get(kKHz), get(kFine)), half = 0.5 * spanKHz(viewZoom());
@@ -504,7 +522,8 @@ public:
             const int n = (int)std::lround(plain) % (int)idx.size();
             const kiwi::Receiver& r = list_[(size_t)idx[(size_t)n]];
             const std::string num = std::to_string(n + 1) + " ";
-            const std::string busy = r.usersMax > 0 ? " " + std::to_string(r.users) + "/" + std::to_string(r.usersMax) : "";   // busy at the list's last look
+            const std::string busy = (r.snr >= 0 ? " " + std::to_string(r.snr) + "dB" : "")
+                                     + (r.usersMax > 0 ? " " + std::to_string(r.users) + "/" + std::to_string(r.usersMax) : "");   // at the list's last look
             out = num + kiwi::cut(r.label, 31 - num.size() - busy.size()) + busy;
             return true;
         }
@@ -533,6 +552,11 @@ public:
         }
         edges();
         level_.setTarget(dbToGain(get(kLevel)));
+        // SYNC: silent while the MPC stands, faded in and out over a few ms; the radio runs on
+        // underneath, so it comes in on the downbeat with its buffer as it always is
+        const bool hold = getBool(kSync) && tr.valid && !tr.playing;
+        syncHeld_.store(hold, std::memory_order_relaxed);
+        const float gateK = 1.0f - std::exp(-1.0f / (0.004f * (float)sr_)), gateTo = hold ? 0.0f : 1.0f;
 
         const int gen = streamGen_.load(std::memory_order_acquire);
         if (gen != playGen_)
@@ -591,7 +615,8 @@ public:
             x = softClip(dc_.process(lp_.process(x)) * kMakeup);
             grabRing_[(size_t)(gw & (kGrabRingLen - 1))] = (int16_t)(x * 32767.0f);
             ++gw;
-            const float y = x * level_.process();
+            gate_ += gateK * (gateTo - gate_);
+            const float y = x * level_.process() * gate_;   // GRAB takes the radio, held or not
             L[i] = y;
             if (R) R[i] = y;
         }
@@ -701,7 +726,9 @@ private:
         pDig_ = getInt(kDig);
         pConnect_ = getInt(kConnect);
         pSaveLog_ = getInt(kSaveLog);
+        pFav_ = getInt(kFav);
         for (int r = 0; r < kRows; ++r) pRow_[r] = getInt(kRow0 + r);
+        for (int k = 0; k < kKeys; ++k) pKey_[k] = getInt(kKey0 + k);
     }
 
     void edges()
@@ -724,7 +751,17 @@ private:
         edge(getInt(kDig), pDig_, evDig_);
         edge(getInt(kConnect), pConnect_, evConnect_);
         edge(getInt(kSaveLog), pSaveLog_, evSaveLog_);
+        edge(getInt(kFav), pFav_, evFav_);
         for (int r = 0; r < kRows; ++r) edge(getInt(kRow0 + r), pRow_[r], evRow_[r]);
+        // the keypad's taps in the order they came: a slow call on the worker must not reorder an address
+        for (int k = 0; k < kKeys; ++k)
+            if (const int v = getInt(kKey0 + k); v != pKey_[k])
+            {
+                pKey_[k] = v;
+                const unsigned w = keyW_.load(std::memory_order_relaxed);
+                keyRing_[w % kKeyRing] = (uint8_t)k;
+                keyW_.store(w + 1, std::memory_order_release);
+            }
         const int g = getInt(kGrab);
         if (g != pGrab_)
         {
@@ -819,6 +856,7 @@ private:
     void loadList()
     {
         readMine();
+        readFavs();
         std::string text;
         const std::string folder = mpc::pluginFolder();
         cachePath_ = folder.empty() ? "" : folder + "/receivers.cache.js";
@@ -1404,6 +1442,7 @@ private:
     std::string onAirText() const
     {
         // the receiver's name is on the RCVR line already
+        if (syncHeld_.load(std::memory_order_relaxed)) return "on air, SYNC: waits for PLAY";
         std::string s = "on air";
         if (idleLimit_ > 0) s += ": idle " + std::to_string(idleLimit_);
         if (dayLimit_ > 0) s += (idleLimit_ > 0 ? ", " : ": ") + std::to_string(dayLimit_) + " min/day";
@@ -1894,6 +1933,15 @@ private:
             }
             return n;
         }
+        if (kind == kListFavs)
+        {
+            kiwi::Receiver r;
+            const Spot h = here(selected(r) ? r.host + ":" + std::to_string(r.port) : "");
+            std::lock_guard<std::mutex> g(favMu_);
+            for (int k = 0; k < (int)favs_.size(); ++k)
+                if (same({favs_[(size_t)k].kHz, favs_[(size_t)k].mode, favs_[(size_t)k].key}, h)) current = k;
+            return (int)favs_.size();
+        }
         if (kind == kListLabels)
         {
             const double f = dialKHz(getInt(kMHz), get(kKHz), get(kFine));
@@ -1930,6 +1978,7 @@ private:
         const std::string what = kind == kListStations ? (cat == kCatAny ? "All stations" : catName(cat))
                                : kind == kListLabels ? "Labels"
                                : kind == kListLive ? (cat == kCatAny ? live : std::string(catName(cat)) + " live")
+                               : kind == kListFavs ? "Favourites"
                                : kRegionNames[std::clamp(getInt(kRegion), 0, kiwi::kNumRegions - 1)];
         if (n == 0) return what;
         char b[64];
@@ -1946,6 +1995,7 @@ private:
         if (n == 0)
         {
             if (r != 0 || kind == kListStations) return "";
+            if (kind == kListFavs) return "none yet: FAV keeps a place";
             if (kind == kListLabels) return !connected_.load() ? "Listen to load its labels" : noWf_.load() ? "no waterfall slot: no labels" : "fetching its labels";
             if (kind == kListLive)
             {
@@ -1985,13 +2035,24 @@ private:
             if (!liveAt(i, e, cat)) return "";
             std::snprintf(b, sizeof(b), "%s%.1f %s +%d %s", mark, e.kHz, kModeShown[std::clamp(e.mode, 0, 4)], e.over, e.name.c_str());
         }
+        else if (kind == kListFavs)
+        {
+            Fav v;
+            {
+                std::lock_guard<std::mutex> g(favMu_);
+                if (i >= (int)favs_.size()) return "";
+                v = favs_[(size_t)i];
+            }
+            std::snprintf(b, sizeof(b), "%s%s", mark, favText(v).c_str());
+        }
         else
         {
             std::lock_guard<std::mutex> g(listMu_);
             const std::vector<int>& idx = byRegion_[(size_t)getInt(kRegion)];
             if (i >= (int)idx.size()) return "";
             const kiwi::Receiver& rx = list_[(size_t)idx[(size_t)i]];
-            std::string busy = rx.usersMax > 0 ? std::to_string(rx.users) + "/" + std::to_string(rx.usersMax) + " " : "";
+            std::string busy = (rx.snr >= 0 ? std::to_string(rx.snr) + "dB " : "")
+                               + (rx.usersMax > 0 ? std::to_string(rx.users) + "/" + std::to_string(rx.usersMax) + " " : "");
             std::snprintf(b, sizeof(b), "%s%s%s", mark, busy.c_str(), rx.label.c_str());
         }
         return kiwi::cut(b, 31);   // the most the host takes
@@ -2056,6 +2117,7 @@ private:
             setTune(e.kHz, e.mode);
             setStatus(liveText(e));
         }
+        else if (kind == kListFavs) goFav(i);
         else
         {
             set(kReceiver, (float)i);
@@ -2150,6 +2212,108 @@ private:
         char b[64];
         std::snprintf(b, sizeof(b), "back to %.1f kHz", s.kHz);
         setStatus(b);
+    }
+
+    // ----- favourites -----------------------------------------------------------------------------
+    // FAV keeps the receiver, frequency and mode where the radio is in favourites.txt, beside
+    // receivers.txt, one a line ("host:port kHz MODE name"); FAV there again forgets it. List's Favs
+    // shows them, a tap goes back: the receiver, then the dial.
+    struct Fav { std::string key; double kHz; int mode; std::string name; };
+    static constexpr size_t kMaxFavs = 100;
+
+    std::string favPath() { const std::string d = grabFolder(); return d.empty() ? "" : d + "/favourites.txt"; }
+
+    void readFavs()
+    {
+        std::string text;
+        std::vector<Fav> l;
+        const std::string path = favPath();
+        struct stat st;
+        if (!path.empty() && stat(path.c_str(), &st) == 0 && st.st_size <= kMineBytes && mpc::readTextFile(path, text))
+            for (size_t p = 0; p < text.size() && l.size() < kMaxFavs;)
+            {
+                size_t e = text.find('\n', p);
+                if (e == std::string::npos) e = text.size();
+                std::string line = text.substr(p, e - p);
+                p = e + 1;
+                if (!line.empty() && line.back() == '\r') line.pop_back();
+                if (line.empty() || line[0] == '#') continue;
+                char key[160], mode[8];
+                double f = -1.0;
+                int at = (int)line.size();
+                if (std::sscanf(line.c_str(), "%159s %lf %7s %n", key, &f, mode, &at) < 3 || !std::strchr(key, ':') || !(f >= 0.0 && f < 30000.0)) continue;
+                int m = -1;
+                for (int k = 0; k < 5; ++k)
+                    if (std::strcmp(mode, kModeShown[k]) == 0) m = k;
+                if (m >= 0) l.push_back({key, f, m, line.substr((size_t)std::min(at, (int)line.size()))});
+            }
+        std::lock_guard<std::mutex> g(favMu_);
+        favs_ = std::move(l);
+    }
+
+    bool writeFavs()
+    {
+        const std::string dir = grabFolder(), path = favPath();
+        if (path.empty()) return false;
+        mkdirOne(dir.c_str());
+        std::FILE* f = std::fopen(path.c_str(), "wb");
+        if (!f) return false;
+        std::fputs("# Skywave: your favourites, from FAV on the LIST page. One a line: host:port kHz MODE name\n", f);
+        {
+            std::lock_guard<std::mutex> g(favMu_);
+            for (const Fav& v : favs_) std::fprintf(f, "%s %.2f %s %s\n", v.key.c_str(), v.kHz, kModeShown[v.mode], v.name.c_str());
+        }
+        return std::fclose(f) == 0;
+    }
+
+    void onFav(const std::string& key)
+    {
+        if (key.empty()) { setStatus("pick a receiver first"); return; }
+        const Spot s = here(key);
+        std::string name = nameAt(s.kHz);
+        for (char& c : name) if ((unsigned char)c < 0x20) c = ' ';   // one line each
+        char b[48];
+        std::snprintf(b, sizeof(b), "%.1f kHz", s.kHz);
+        bool forgot = false;
+        {
+            std::lock_guard<std::mutex> g(favMu_);
+            const auto it = std::find_if(favs_.begin(), favs_.end(), [&](const Fav& v) { return same({v.kHz, v.mode, v.key}, s); });
+            if (it != favs_.end()) { favs_.erase(it); forgot = true; }
+            else if (favs_.size() >= kMaxFavs) { setStatus("favourites are full (100)"); return; }
+            else favs_.push_back({key, s.kHz, s.mode, name});
+        }
+        if (!writeFavs()) { setStatus("cannot write favourites.txt"); return; }
+        setStatus(forgot ? "fav forgotten" : "fav: " + (name.empty() ? std::string(b) : name));
+    }
+
+    // a favourite's row: frequency, mode, then its name, or its receiver's when it has none
+    std::string favText(const Fav& v)
+    {
+        std::string what = v.name;
+        if (what.empty())
+        {
+            std::lock_guard<std::mutex> g(listMu_);
+            what = v.key;
+            for (const kiwi::Receiver& r : list_) if (r.host + ":" + std::to_string(r.port) == v.key) { what = r.label; break; }
+        }
+        char b[96];
+        std::snprintf(b, sizeof(b), "%.1f %s %s", v.kHz, kModeShown[v.mode], what.c_str());
+        return b;
+    }
+
+    void goFav(int i)
+    {
+        Fav v;
+        {
+            std::lock_guard<std::mutex> g(favMu_);
+            if (i < 0 || i >= (int)favs_.size()) return;
+            v = favs_[(size_t)i];
+        }
+        kiwi::Receiver r;
+        const bool on = selected(r) && r.host + ":" + std::to_string(r.port) == v.key;
+        if (!on && !pointAt(v.key)) { setStatus("fav's receiver not in the list"); return; }
+        setTune(v.kHz, v.mode);
+        setStatus("fav: " + favText(v));
     }
 
     // Dig: somewhere at random, for when you do not know what you want yet. Mostly one of the
@@ -2509,8 +2673,10 @@ private:
         setStatus(kiwi::cut(what, 20) + ", retry " + std::to_string(wait) + " s");
     }
 
-    // the line went quiet or closed. After a while on air that is the receiver's doing (a time
-    // limit, an admin, a preemption): it is not called again. Early on it is the network: back off.
+    // the line went quiet or closed. Early on it is the network: back off. After a while on air
+    // with a limit's word first, it is the receiver's doing: it is not called again. Without a
+    // word there is no telling the receiver from the network: called again, three times at most.
+    static constexpr int kMaxDrops = 3;
     void lost(const std::string& what, const std::string& key, Clock::time_point now)
     {
         // a waterfall refused or ended a moment ago can take the audio with it: no session ended
@@ -2519,8 +2685,16 @@ private:
         const auto mins = std::chrono::duration_cast<std::chrono::minutes>(now - onAirSince_).count();
         disconnect(what);
         if (!ended) { callFailed(what, key, now); return; }
+        if (!kicked_ && drops_ < kMaxDrops)
+        {
+            const int wait = 10 << drops_++;
+            retryAt_ = now + seconds(wait);
+            note("line lost after %d min: again in %d s (%d of %d)", (int)mins, wait, drops_, kMaxDrops);
+            setStatus("line lost, again in " + std::to_string(wait) + " s");
+            return;
+        }
         blockedHost_ = key;
-        if (!kicked_) setStatus("line lost: POWER off/on");   // the receiver, or the network: no telling
+        if (!kicked_) setStatus("line lost: POWER off/on");
         else if (dayLimit_ > 0 && mins + 1 >= dayLimit_) setStatus("day limit (" + std::to_string(dayLimit_) + " min) used up");
         else if (idleLimit_ > 0) setStatus("idle limit (" + std::to_string(idleLimit_) + " min) ended it");
         else setStatus("the receiver ended the session");
@@ -2663,18 +2837,22 @@ private:
     }
 
     // what it was, where, how, the bars and tempo of a bar grab, and when: "WWV 15 Kansas, USA am 4bar 92bpm 261115-1540"
+    // what is at f kHz: the station it is tuned to, else the receiver's nearest label within 0.5 kHz
+    std::string nameAt(double f)
+    {
+        const int s = getInt(kStation);
+        if (s > 0 && s < kNumStations && std::fabs(kStations[s].kHz - f) < 0.05) return kStations[s].name;
+        std::lock_guard<std::mutex> g(labelsMu_);
+        std::string what;
+        double best = 0.5;
+        for (const Label& l : labels_) if (std::fabs(l.kHz - f) < best) { best = std::fabs(l.kHz - f); what = l.name; }
+        return what;
+    }
+
     std::string grabName(const std::string& tag)
     {
         const double f = dialKHz(getInt(kMHz), get(kKHz), get(kFine));
-        std::string what;
-        const int s = getInt(kStation);
-        if (s > 0 && s < kNumStations && std::fabs(kStations[s].kHz - f) < 0.05) what = kStations[s].name;
-        else
-        {
-            std::lock_guard<std::mutex> g(labelsMu_);
-            double best = 0.5;
-            for (const Label& l : labels_) if (std::fabs(l.kHz - f) < best) { best = std::fabs(l.kHz - f); what = l.name; }
-        }
+        std::string what = nameAt(f);
         char b[48];
         if (what.empty()) { std::snprintf(b, sizeof(b), "%.1f kHz", f); what = b; }
         char when[32];
@@ -2760,17 +2938,52 @@ private:
         return std::fclose(f) == 0 && ok;
     }
 
-    // ----- DEBUG ----------------------------------------------------------------------------------
-    // CALL: the address on the number pads becomes a MY receiver (kept in receivers.txt) and Receiver
-    // points at it; POWER calls it as any other, with the same manners. A typed call is a hand on it,
-    // as POWER off and on: a receiver given up on may be tried again.
+    // ----- CONFIG ---------------------------------------------------------------------------------
+    // the keypad: a digit, a dot or a colon goes on the end, DEL takes the last off, CLR all of it
+    void onKey(int k)
+    {
+        {
+            std::lock_guard<std::mutex> g(textMu_);
+            if (k == kKeyClr) addr_.clear();
+            else if (k == kKeyDel) { if (!addr_.empty()) addr_.pop_back(); }
+            else if (addr_.size() < kAddrMax) addr_ += kKeyNames[k];
+        }
+        set(kAddr, get(kAddr) > 0.5f ? 0.0f : 1.0f);
+        notifyHostParameterChanged(kAddr);
+    }
+
+    // "a.b.c.d" or "a.b.c.d:port" (8073 when left out) to "a.b.c.d:port"; empty when it is not one
+    static std::string parseAddr(const std::string& s)
+    {
+        int o[4], port = 8073, used = 0;
+        if (std::sscanf(s.c_str(), "%3d.%3d.%3d.%3d%n", &o[0], &o[1], &o[2], &o[3], &used) != 4) return "";
+        if (s[(size_t)used] == ':')
+        {
+            int more = 0;
+            if (std::sscanf(s.c_str() + used + 1, "%5d%n", &port, &more) != 1) return "";
+            used += 1 + more;
+        }
+        if ((size_t)used != s.size() || port < 1 || port > 65535) return "";
+        if (o[0] < 1 || o[0] > 223 || o[0] == 127) return "";   // no 0., no loopback, no multicast
+        for (int v : o) if (v < 0 || v > 255) return "";
+        char b[32];
+        std::snprintf(b, sizeof(b), "%d.%d.%d.%d:%d", o[0], o[1], o[2], o[3], port);
+        return b;
+    }
+
+    // CALL: the typed address becomes a MY receiver (kept in receivers.txt) and Receiver points at
+    // it; POWER calls it as any other, with the same manners. A typed call is a hand on it, as POWER
+    // off and on: a receiver given up on may be tried again.
     void onConnect(Clock::time_point now)
     {
-        const int a = getInt(kIp1), b = getInt(kIp2), c = getInt(kIp3), d = getInt(kIp4), port = kPorts[getInt(kPort)];
-        if (a < 1 || a > 223 || a == 127) { setStatus("type an address on CONFIG first"); return; }
-        char host[16];
-        std::snprintf(host, sizeof(host), "%d.%d.%d.%d", a, b, c, d);
-        const std::string key = std::string(host) + ":" + std::to_string(port);
+        std::string typed;
+        {
+            std::lock_guard<std::mutex> g(textMu_);
+            typed = addr_;
+        }
+        if (typed.empty()) { setStatus("type an address on CONFIG first"); return; }
+        const std::string key = parseAddr(typed);
+        if (key.empty()) { setStatus("not an address: 192.0.2.10:8073"); return; }
         auto listed = [&] { return std::any_of(mine_.begin(), mine_.end(), [&](const kiwi::Receiver& r) { return r.host + ":" + std::to_string(r.port) == key; }); };
         if (!listed() && mine_.size() >= kiwi::kMaxMine) { setStatus("receivers.txt is full (100)"); return; }
         if (!listed())
@@ -2809,7 +3022,7 @@ private:
         rebuild();
         pointAt(key);
         if (blockedHost_ == key) blockedHost_.clear();
-        fails_ = 0;
+        fails_ = drops_ = 0;
         retryAt_ = now;
         note("CALL %s", key.c_str());
         setStatus(getBool(kListen) ? "MY " + key : "added as MY: POWER on");
@@ -2942,24 +3155,38 @@ private:
         else if (was) setStatus("power is off: tap to call");
     }
 
-    // A new instance: a free receiver of the region at random. Every copy starting on the list's
-    // first entry would all call the same volunteer's radio.
+    // A new instance: a free receiver of the region at random, one that hears well if there are
+    // any. Every copy starting on the list's first entry would all call the same volunteer's radio.
+    // Then WWV for the hour where the receiver stands: 5 MHz at night, 15 by day, 10 between.
     void spreadOut()
     {
         if (getBool(kListen) || getInt(kReceiver) != 0) return;
-        std::vector<int> free;
+        std::vector<int> free, good;
+        std::vector<double> lon;
         {
             std::lock_guard<std::mutex> g(listMu_);
             const std::vector<int>& idx = byRegion_[(size_t)getInt(kRegion)];
             for (int k = 0; k < (int)idx.size(); ++k)
             {
                 const kiwi::Receiver& r = list_[(size_t)idx[(size_t)k]];
-                if (!r.mine && (r.usersMax <= 0 || r.users < r.usersMax)) free.push_back(k);
+                lon.push_back(r.lon);
+                if (r.mine || (r.usersMax > 0 && r.users >= r.usersMax)) continue;
+                free.push_back(k);
+                if (r.snr >= kiwi::kGoodSnr) good.push_back(k);
             }
         }
-        if (free.empty()) return;
-        set(kReceiver, (float)free[std::uniform_int_distribution<size_t>(0, free.size() - 1)(rng_)]);
+        const std::vector<int>& from = good.empty() ? free : good;
+        if (from.empty()) return;
+        const int k = from[std::uniform_int_distribution<size_t>(0, from.size() - 1)(rng_)];
+        set(kReceiver, (float)k);
         notifyHostParameterChanged(kReceiver);
+        if (getInt(kStation) != kWwv10 || getInt(kMHz) != 10 || getInt(kKHz) != 0) return;   // tuned elsewhere already
+        const double hour = std::fmod(std::fmod((double)std::time(nullptr) / 3600.0 + lon[(size_t)k] / 15.0, 24.0) + 24.0, 24.0);
+        const int s = hour >= 19.0 || hour < 7.0 ? kWwv5 : hour >= 10.0 && hour < 16.0 ? kWwv15 : kWwv10;
+        if (s == kWwv10) return;
+        set(kStation, (float)s);
+        notifyHostParameterChanged(kStation);
+        tuneStation(s);
     }
 
     bool any()
@@ -3001,7 +3228,7 @@ private:
     {
         static const int kWatch[] = {kListen, kLevel, kRegion, kReceiver, kMHz, kKHz, kFine, kMode, kGrabLen, kSeekBy, kSpan,
                                      kBandwidth, kShift, kAgc, kGain, kBlanker, kNotch, kDenoise, kList, kScroll, kStep, kScale, kHiFi,
-                                     kIp1, kIp2, kIp3, kIp4, kPort};
+                                     kSync};
         static_assert(sizeof(kWatch) / sizeof(kWatch[0]) == sizeof(watched_) / sizeof(watched_[0]), "one remembered value each");
         for (size_t k = 0; k < sizeof(kWatch) / sizeof(kWatch[0]); ++k)
             if (get(kWatch[k]) != watched_[k])
@@ -3021,14 +3248,17 @@ private:
         int seenGrab = evGrab_.load(), seenSt = evStation_.load(), seenCat = evCategory_.load(), seenLab = evLabel_.load();
         int seenUp = evSeekUp_.load(), seenDown = evSeekDown_.load(), seenSpan = evSpan_.load();
         int seenPgUp = evPageUp_.load(), seenPgDown = evPageDown_.load(), seenBack = evBack_.load(), seenDig = evDig_.load();
-        int seenConnect = evConnect_.load(), seenSaveLog = evSaveLog_.load();
+        int seenConnect = evConnect_.load(), seenSaveLog = evSaveLog_.load(), seenFav = evFav_.load();
         int seenRow[kRows], seenReset = resetGen_.load(), seenTotal = 0;
-        bool holding = false;
+        unsigned keyR = keyW_.load();
+        bool holding = false, syncShown = false;
         Clock::time_point holdAt{};
         auto total = [&] {
             int t = evGrab_.load() + evStation_.load() + evCategory_.load() + evLabel_.load() + evSeekUp_.load() + evSeekDown_.load()
-                  + evSpan_.load() + evPageUp_.load() + evPageDown_.load() + evBack_.load() + evDig_.load() + evConnect_.load() + evSaveLog_.load();
+                  + evSpan_.load() + evPageUp_.load() + evPageDown_.load() + evBack_.load() + evDig_.load() + evConnect_.load() + evSaveLog_.load()
+                  + evFav_.load();
             for (int r = 0; r < kRows; ++r) t += evRow_[r].load();
+            t += (int)keyW_.load();
             return t;
         };
         auto resync = [&] {
@@ -3037,8 +3267,9 @@ private:
             seenGrab = evGrab_.load(); seenSt = evStation_.load(); seenCat = evCategory_.load(); seenLab = evLabel_.load();
             seenUp = evSeekUp_.load(); seenDown = evSeekDown_.load(); seenSpan = evSpan_.load();
             seenPgUp = evPageUp_.load(); seenPgDown = evPageDown_.load(); seenBack = evBack_.load(); seenDig = evDig_.load();
-            seenConnect = evConnect_.load(); seenSaveLog = evSaveLog_.load();
+            seenConnect = evConnect_.load(); seenSaveLog = evSaveLog_.load(); seenFav = evFav_.load();
             for (int r = 0; r < kRows; ++r) seenRow[r] = evRow_[r].load();
+            keyR = keyW_.load();
         };
         resync();
         rng_.seed((unsigned)std::time(nullptr));
@@ -3102,8 +3333,19 @@ private:
             for (int r = 0; r < kRows; ++r)
                 if (fired(evRow_[r], seenRow[r])) { digTry_ = 0; digAfterSurvey_ = false; onRow(r); touched(now); }
             if (fired(evDig_, seenDig)) { onDig(now); touched(now); }
+            for (const unsigned w = keyW_.load(std::memory_order_acquire); !held && keyR != w; ++keyR)
+            {
+                if (w - keyR > kKeyRing) keyR = w - kKeyRing;   // more than the ring holds: the newest
+                onKey(keyRing_[keyR % kKeyRing]);
+                touched(now);
+            }
             if (fired(evConnect_, seenConnect)) { onConnect(now); touched(now); }
             if (fired(evSaveLog_, seenSaveLog)) { saveLog(); touched(now); }
+            if (const bool s = syncHeld_.load(std::memory_order_relaxed); s != syncShown)
+            {
+                syncShown = s;
+                if (onAir_ && !outside_) setStatus(onAirText());
+            }
             if (const int d = grabDone_.exchange(0)) setStatus(d == 1 ? "grabbed " + grabLength_ + ": " + grabFile_ : "cannot write the grab");
             if (relocate_.exchange(false)) relocate();
             if (!freshDone && now >= fresh) { freshDone = true; if (!restored_) spreadOut(); }
@@ -3116,6 +3358,7 @@ private:
             const std::string key = have ? want.host + ":" + std::to_string(want.port) : "";
             if (key != pendingKey) { pendingKey = key; keySince = now; }
             if (fired(evBack_, seenBack)) { digTry_ = 0; digAfterSurvey_ = false; onBack(key); touched(now); }
+            if (fired(evFav_, seenFav)) { onFav(key); touched(now); }
             if (surveyEnded_)                                   // a sweep ended: the dig that waited for it
             {
                 surveyEnded_ = false;
@@ -3148,11 +3391,11 @@ private:
             gone_ = false;
             if (!listenOn && !connected_) link_ = kLinkOff;
             readouts(have ? &want : nullptr, now);
-            if (!listenOn) { blockedHost_.clear(); fails_ = 0; }   // Listen off and on: everything may be tried again
+            if (!listenOn) { blockedHost_.clear(); fails_ = drops_ = 0; }   // Listen off and on: everything may be tried again
             const bool settled = key == rxKey || now - keySince >= seconds(1);   // a knob passing through is not a call
             if (listen && !connected_ && key != blockedHost_ && settled && (now >= retryAt_ || key != rxKey))
             {
-                if (key != rxKey) fails_ = 0;
+                if (key != rxKey) fails_ = drops_ = 0;
                 rx_ = want;
                 rxKey = key;
                 const int r = connect();
@@ -3192,7 +3435,10 @@ private:
     std::atomic<double> srcRate_{0.0};
     std::atomic<int> streamGen_{0};
     std::atomic<int> evStation_{0}, evCategory_{0}, evLabel_{0}, evSeekUp_{0}, evSeekDown_{0}, evGrab_{0}, evSpan_{0};
-    std::atomic<int> evPageUp_{0}, evPageDown_{0}, evBack_{0}, evDig_{0}, evConnect_{0}, evSaveLog_{0}, evRow_[kRows] = {};
+    std::atomic<int> evPageUp_{0}, evPageDown_{0}, evBack_{0}, evDig_{0}, evConnect_{0}, evSaveLog_{0}, evFav_{0}, evRow_[kRows] = {};
+    static constexpr unsigned kKeyRing = 64;
+    uint8_t keyRing_[kKeyRing] = {};                       // keypad taps, written by the audio thread
+    std::atomic<unsigned> keyW_{0};
     std::atomic<uint64_t> blocks_{0};
     std::atomic<int> resetGen_{0};
     std::atomic<bool> binsSkip_{false};
@@ -3202,9 +3448,11 @@ private:
     Clock::time_point barSince_{};
     int lastStation_ = 0;                                // the worker's: where the Station dial was
     int pStation_ = 0, pCategory_ = 0, pLabel_ = 0, pSeekUp_ = 0, pSeekDown_ = 0, pGrab_ = 0, pSpan_ = 0, pScale_ = 0;
-    int pPageUp_ = 0, pPageDown_ = 0, pBack_ = 0, pDig_ = 0, pConnect_ = 0, pSaveLog_ = 0, pRow_[kRows] = {};
+    int pPageUp_ = 0, pPageDown_ = 0, pBack_ = 0, pDig_ = 0, pConnect_ = 0, pSaveLog_ = 0, pFav_ = 0, pRow_[kRows] = {}, pKey_[kKeys] = {};
     int playGen_ = -1;
     bool primed_ = false;
+    float gate_ = 1.0f;                                    // SYNC's fade
+    std::atomic<bool> syncHeld_{false};
     double readPos_ = 0.0, fill_ = 0.0;
     Smoother level_;
     Biquad lp_;
@@ -3247,7 +3495,7 @@ private:
     int link_ = kLinkOff;
     double smeterDbm_ = -127.0, signal_ = 0.0;
     Clock::time_point lastReadout_{}, lastTouch_{}, lastHand_{}, retryAt_{}, onAirSince_{}, lastBlank_{};
-    float watched_[28] = {};
+    float watched_[24] = {};
     Adpcm adpcm_;
     clean::Chain chain_;
     unsigned firedSeen_ = 0;
@@ -3255,7 +3503,7 @@ private:
     bool haveRate_ = false, listFetched_ = false, onAir_ = false, outside_ = false;
     bool gone_ = false, kicked_ = false, restored_ = false;   // restored_: a project load came   // Listen went off because the project's receiver is gone
     int idleLimit_ = 0, dayLimit_ = 0;   // the owner's: minutes untouched, minutes a day per listener
-    int fails_ = 0;
+    int fails_ = 0, drops_ = 0;                            // calls failed in a row; lines lost since POWER on
     double tunedKHz_ = -1.0;
     int tunedMode_ = -1, tunedLo_ = -1, tunedHi_ = -1, agcSent_ = -1, gainSent_ = -1, hifiSent_ = -1;
     bool wasAdpcm_ = false;                                // the last SND frame was ADPCM
@@ -3317,10 +3565,11 @@ private:
     Clock::time_point lastKeepalive_, lastAudio_;
 
     // shared text
-    std::mutex listMu_, textMu_;
+    std::mutex listMu_, textMu_, favMu_;
     std::vector<kiwi::Receiver> list_;
     std::vector<int> byRegion_[kiwi::kNumRegions];
-    std::string peakText_ = kScopeHint, status_, dbg_[kDbgRows];
+    std::string peakText_ = kScopeHint, status_, dbg_[kDbgRows], addr_;   // addr_: the keypad's text
+    std::vector<Fav> favs_;
 };
 
 MPC_PLUGIN_ENTRY(Skywave)

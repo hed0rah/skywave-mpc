@@ -137,9 +137,12 @@ GAIN_MAX = src_num(r"const double gain = std::min\(([0-9.]+), ")
 GAIN_REF = src_num(r"std::min\([0-9.]+, ([0-9.]+) / peak\)")
 GRAB_MAX_S = src_num(r"\(int64_t\)\(([0-9.]+) \* rate\), held")
 RING_BITS = src_num(r"kGrabRingBits = (\d+)", cast=int)
-PORTS = [int(v) for v in re.search(r"kPorts\[\] = \{([^}]*)\}", SRC).group(1).split(",")]
-PORT_DEFAULT = src_num(r"kPortDefault = (\d+)", cast=int)
-MAX_MINE = src_num(r"kMaxMine = (\d+)", open(os.path.join(PLUG, "src", "kiwi_list.h"), encoding="utf-8").read(), cast=int)
+KIWI_LIST = open(os.path.join(PLUG, "src", "kiwi_list.h"), encoding="utf-8").read()
+MAX_MINE = src_num(r"kMaxMine = (\d+)", KIWI_LIST, cast=int)
+MIN_SNR = src_num(r"kMinSnr = (\d+)", KIWI_LIST, cast=int)
+GOOD_SNR = src_num(r"kGoodSnr = (\d+)", KIWI_LIST, cast=int)
+MAX_DROPS = src_num(r"kMaxDrops = (\d+)", cast=int)
+MAX_FAVS = src_num(r"kMaxFavs = (\d+)", cast=int)
 LOG_LINES = src_num(r"kLogLines = (\d+)", cast=int)
 SEEK_DB = src_num(r"const int strong = rowFloor_ \+ (\d+);", cast=int)
 BAR_DB = src_num(r"rowFloor_ < (\d+)\) \{ setTune", cast=int)
@@ -511,11 +514,11 @@ def page_config(c, pno, ptotal):
     y = bm.table(c, M, y - 6, [20, 82, CW - 102], rows, size=8, leading=9.6, pad=2.0)
     y = fig_head(c, y, "YOUR OWN RECEIVERS")
     y = bm.para(c, M, y, (
-        "Set IP 1 to 4 with the data wheel, a number a click, pick the PORT (" + ", ".join(str(v) for v in PORTS) + "), "
-        "and press CALL. The address goes into receivers.txt in Skywave Grabs at the top of the drive, and RECEIVER "
-        "points at it; POWER calls it, with the same manners as any receiver. The file takes host names and other "
-        f"ports by hand, one a line, up to {MAX_MINE}; Skywave reads it at start and at every POWER on. Its receivers "
-        "head every REGION as MY, without a place on the map."), CW, size=9.0, leading=11.8)
+        "Type the address on the page's own keys, a port after a colon if it is not 8073, and press CALL. The address "
+        "goes into receivers.txt in Skywave Grabs at the top of the drive, and RECEIVER points at it; POWER calls it, "
+        "with the same manners as any receiver. The file takes host names by hand, one a line, up to "
+        f"{MAX_MINE}; Skywave reads it at start and at every POWER on. Its receivers head every REGION as MY, without "
+        "a place on the map."), CW, size=9.0, leading=11.8)
     c.setFont("Mono", 8)
     c.setFillColor(bm.TEXT)
     for k, ln in enumerate(["# Skywave: your own receivers", "kiwi.example.org:8073 Back garden", "192.0.2.10"]):
@@ -523,7 +526,9 @@ def page_config(c, pno, ptotal):
     y -= 12 + 3 * 10.5
     y = bm.para(c, M, y - 6, (
         f"SAVE LOG writes skywave-log.txt beside it: the eight lines and the last {LOG_LINES} events, with your own "
-        "receivers' addresses masked, ready for a bug report."), CW, size=9.0, leading=11.8)
+        "receivers' addresses masked, ready for a bug report. SYNC holds the radio silent while the MPC is stopped and "
+        "brings it in on PLAY, for a resample that starts on the downbeat; GRAB still takes the radio while it waits."),
+        CW, size=9.0, leading=11.8)
     bm.draw_footer(c, pno, ptotal, FOOTER)
 
 
@@ -560,8 +565,10 @@ def page_finding(c, pno, ptotal):
     y = bm.table(c, M, y - 4, [70] + [(CW - 70) / len(reg)] * len(reg), rows, size=8, pad=2.4)
     y = bm.para(c, M, y - 12, (
         "Within a region the receivers run west to east, so turning RECEIVER travels across the map. A few sit outside "
-        "every region and are listed only under All. Each shows how many listeners it had at the list's last update: "
-        "8/8 is full."), CW, leading=12.3)
+        "every region and are listed only under All. Each shows how well it hears on HF, in dB over its own noise, and "
+        f"how many listeners it had, both at the list's last update: 17dB 8/8 is good and full. Under {MIN_SNR} dB a "
+        f"receiver hears little but its own noise, so it is left out; a new Skywave starts on a free one of {GOOD_SNR} dB "
+        "or more, on WWV at 5, 10 or 15 MHz for the hour where it stands."), CW, leading=12.3)
     bm.draw_footer(c, pno, ptotal, FOOTER)
 
 
@@ -615,9 +622,9 @@ def page_guest(c, pno, ptotal):
         "It takes one slot per instance and says what it is: skywave-mpc, with a link to its GitHub page. It leaves out "
         "of the list the receivers whose owners allow only web browsers, and those whose owners asked to be left out.",
         "It asks for compressed audio, as a browser does, unless you turn HI-FI on.",
-        f"A receiver that ends the session after {SESSION_S} s or more on air, or says a time limit was reached, is not "
-        "called again until you switch Listen off and on ('line lost: POWER off/on' when the receiver gave no reason: "
-        "it may have been your network). Busy, password-only and down receivers are treated the same.",
+        "A receiver that says a time limit was reached, or that its admin ended the session, is not called again until "
+        f"you switch Listen off and on. A line lost without a word is called again {MAX_DROPS} times, 10, 20 and 40 s "
+        "later, then left until Listen goes off and on. Busy and password-only receivers are left alone the same way.",
         f"A call that fails waits {', '.join(str(w) for w in waits[:-1])}, then {waits[-1]} s before the next, and gives "
         f"up after {MAX_TRIES}.",
         "Turning RECEIVER does not call every receiver it passes: it waits for the knob to rest a second.",
@@ -677,13 +684,10 @@ CONTROL_TEXT = {
     "Tune": "the tuning knob: a STEP a click of the data wheel",
     "Scale": "how the scope's bars and waterfall are scaled",
     "Hi-Fi": "off: the receiver's compressed audio; on: its full 16-bit, four times the data",
-    "IP 1": "CONFIG: the address's first number",
-    "IP 2": "the second",
-    "IP 3": "the third",
-    "IP 4": "the fourth",
-    "Port": "the address's port; any other goes in receivers.txt",
-    "Call": "adds the address as MY and points RECEIVER at it",
+    "Call": "adds the address typed on CONFIG as MY and points RECEIVER at it",
     "Save Log": "writes skywave-log.txt: the CONFIG lines and the last events",
+    "Sync": "on: silent while the MPC is stopped, in on PLAY",
+    "Fav": "keeps this place in favourites.txt; on a kept place, forgets it",
 }
 
 
@@ -697,8 +701,6 @@ def param_range(p):
         return f"{len(ch) - 1} categories, Anything"
     if name in ("Tune",):
         return "a jog: one STEP a click"
-    if re.fullmatch(r"IP \d", name):
-        return "0 to 255"
     if ch:
         return ", ".join(ch) if len(", ".join(ch)) <= 44 else ", ".join(ch[:3]) + f", ... ({len(ch)})"
     m = re.search(r'(?:float|int)Param\("[^"]+", "%s", ([-0-9.f]+), ([-0-9.f]+), [-0-9.f]+(?:, "([^"]*)")?' % re.escape(name), SRC)
@@ -738,7 +740,8 @@ def page_controls(c, pno, ptotal, part):
             f"{len(ro)} more parameters carry what the panel draws, written by the plugin and never automated: "
             f"{bins} scope bars, {wf} waterfall cells ({WF_ROWS} rows of {BINS}), {rws} list rows, {dbg} CONFIG lines, and {other} others "
             "(the status, the dial, the meter, the map's cross, the lamps, the passband's edges, PEAK, the knob's "
-            "turn, the data wheel's jog). They are why the plugin reports "
+            "turn, the data wheel's jog, CONFIG's address and keys, and IP 1 to 4 and Port, unread since the keypad, kept so saved projects load). "
+            "They are why the plugin reports "
             f"{len(PARAMS)} parameters."), CW, leading=12.5)
     bm.draw_footer(c, pno, ptotal, FOOTER)
 
@@ -775,8 +778,9 @@ def page_limits(c, pno, ptotal):
     ], leading=12.5)
     y = fig_head(c, y, "KNOWN ISSUES, 12.02.2026")
     y = bullets(c, y, [
-        "Not yet confirmed on the device: whether the number pad (a double-tap on IP 1 to 4) types the number it shows; "
-        "the data wheel is the sure way.",
+        "Not yet confirmed on the device: that every page opens with the data wheel on TUNE (which part the MPC "
+        "focuses on a page is not documented; a tap on the frequency gives it the wheel in any case), and SYNC "
+        "against the MPC's PLAY: if the radio stays silent while the MPC plays, switch SYNC off and report it.",
         f"The waterfall is {WF_ROWS * BINS} read-out cells updated every {WF_PUSH_MS / 1000:.1f} s. If the MPC lags, or "
         "calls stall while SCOPE is in use, the waterfall is the first suspect: report it.",
         "SPAN names the span asked for when a receiver caps it; the edge labels show the real edges.",
@@ -805,7 +809,9 @@ def verify_claims():
     assert [h[0] for h in ms.HELP] == ["RADIO", "SCOPE", "CLEAN", "LIST", "CONFIG"] and [h[1] for h in ms.HELP] == ["F1", "F2", "F3", "F4", "F6"]
     assert ("CONFIG", 5) in tabs and ("HELP", 4) in tabs
     # config
-    assert PORTS[PORT_DEFAULT] == 8073 and BY["Port"]["choices"] == [str(v) for v in PORTS]
+    assert "constexpr size_t kAddrMax" in SRC and "8073" in README and "SYNC: waits for PLAY" in SRC and "SYNC: waits for PLAY" in README
+    assert MIN_SNR == 5 and GOOD_SNR == 15 and MAX_DROPS == 3 and MAX_FAVS == 100 and "favourites.txt" in README
+    assert "kWwv5 = 2, kWwv10 = 3, kWwv15 = 4" in SRC and [s[0] for s in ST[1:4]] == ["WWV 5", "WWV 10", "WWV 15"]
     assert MAX_MINE == 100 and LOG_LINES == 500 and "kMineBytes = 65536" in SRC
     assert "receivers.txt" in README and "masked" in README and '"/receivers.txt"' in SRC
     # receivers and regions
@@ -863,7 +869,7 @@ def verify_claims():
     # controls
     cs = controls()
     assert [p["name"] for p in cs] == list(CONTROL_TEXT), set(p["name"] for p in cs) ^ set(CONTROL_TEXT)
-    assert len(cs) == 41 and len(PARAMS) == 908, (len(cs), len(PARAMS))
+    assert len(cs) == 38 and len(PARAMS) == 925, (len(cs), len(PARAMS))
     for p in cs:
         param_range(p)
     print(f"claims: ok ({len(RX)} receivers, {len(ST)} presets, {len(cs)} controls of {len(PARAMS)} parameters)")

@@ -47,7 +47,7 @@ skinkit.BUTTONS.update({"listen": ("power_on.png", "power_off.png"), "grab": ("g
                         "seekdown": ("seek_down.png", "seek_down.png"), "seekup": ("seek_up.png", "seek_up.png"),
                         "pageup": ("page_up.png", "page_up.png"), "pagedown": ("page_down.png", "page_down.png"),
                         "back": ("back.png", "back.png"), "dig": ("dig.png", "dig.png"),
-                        "call": ("call.png", "call.png"), "savelog": ("log.png", "log.png")})
+                        "call": ("call.png", "call.png"), "savelog": ("log.png", "log.png"), "fav": ("fav.png", "fav.png")})
 KEY_IMG = {}                               # a touch key's picture, by parameter: set below
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -66,7 +66,9 @@ WHEEL = LAMP + 1                           # the data wheel's jog: a row a step
 WF_ROWS, WF_COLS, WF_LEVELS = 12, BINS, 12
 HIFI = WF0 + WF_ROWS * WF_COLS             # the receiver's 16-bit audio, or its ADPCM
 (IP1, IP2, IP3, IP4, PORT, CONNECT, SAVELOG, DBG0) = range(HIFI + 1, HIFI + 9)
-DBG_ROWS = 8                               # DEBUG's read-out lines
+DBG_ROWS = 8                               # CONFIG's read-out lines
+(SYNC, FAV, ADDR, KEY0) = range(DBG0 + DBG_ROWS, DBG0 + DBG_ROWS + 4)
+KEY_NAMES = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ".", ":", "DEL", "CLR"]
 KNOB2 = 96                                 # this panel's knobs; skinkit's are 80
 VFO = 132                                  # the tuning knob
 
@@ -151,16 +153,26 @@ LTILES = [(908 + k * TILE_W, 326) for k in range(4)]
 LIST_BLOCKS = [
     ("BROWSE", [("plate", LIST, 148), ("plate", CATEGORY, 164), ("plate", REGION, 148)]),
     ("GO", [("pageup", PAGEUP, 84), ("pagedown", PAGEDOWN, 84), ("back", BACK, 84), ("dig", DIG, 84)]),
-    ("PLAY", [("listen", LISTEN, 88), ("grab", GRAB, 92), ("plate", GRABLEN, 84), ("knob", LEVEL, 96)]),
+    ("PLAY", [("listen", LISTEN, 88), ("grab", GRAB, 92), ("fav", FAV, 84), ("knob", LEVEL, 96)]),
 ]
 
-# CONFIG, F6: the LIST page's frame, the link as eight lines of numbers in the rows'
-# window; IP 1-4 step 0-255 on the wheel (plateNum: a double-tap or Enter opens the MPC's keypad, untried)
+# CONFIG, F6: the link as eight lines of numbers in the LIST page's rows window; beside it the
+# address being typed, the status and a keypad of the page's own keys (the MPC's number pad cannot
+# type into a plugin), CALL on it
 DBG_HEAD = "CONFIG   THE LINE AS NUMBERS"
+DBG_FREQ = (ROWSW[0] + ROWSW[2] - 314, ROWSW[1] + 2, 306, HEAD_H - 4)   # the frequency, in the header: the wheel tunes here too
+ADDRW = (908, 22, 348, 60)
+CSTATUS = (908, 96, 348, 44)
+PAD_X, PAD_Y, PAD_W, PAD_H, PAD_DX, PAD_DY = 908, 156, 81, 58, 89, 64
+PAD = [["7", "8", "9", "DEL"], ["4", "5", "6", "CLR"], ["1", "2", "3", ":"], ["0", ".", "CALL"]]
+PAD_KEYS = {}                              # parameter: its key's box
+for _r, _row in enumerate(PAD):
+    for _c, _k in enumerate(_row):
+        _p = CONNECT if _k == "CALL" else KEY0 + KEY_NAMES.index(_k)
+        PAD_KEYS[_p] = (PAD_X + _c * PAD_DX, PAD_Y + _r * PAD_DY, PAD_W + (PAD_DX if _k == "CALL" else 0), PAD_H)
 DEBUG_BLOCKS = [
-    ("ADDRESS", [("plateNum", IP1, 84), ("plateNum", IP2, 84), ("plateNum", IP3, 84), ("plateNum", IP4, 84)]),
-    ("CALL", [("plate", PORT, 104), ("call", CONNECT, 92), ("savelog", SAVELOG, 92)]),
-    ("PLAY", [("plate", HIFI, 96), ("listen", LISTEN, 88), ("knob", LEVEL, 96)]),
+    ("LINE", [("plate", HIFI, 96), ("plate", SYNC, 96), ("savelog", SAVELOG, 92)]),
+    ("PLAY", [("listen", LISTEN, 88), ("knob", LEVEL, 96)]),
 ]
 
 
@@ -234,7 +246,7 @@ def draw_blocks(img, blocks):
     for b, (bx, by, bw, bh) in zip(blocks, block_bounds(blocks)):
         demarcate(d, (bx + 2, by, bw - 4, bh - 4), b[0])
     for kind, p, x, y, w in cells_xy(blocks):
-        if kind in ("plate", "plateNum"):
+        if kind == "plate":
             window(img, (x + 3, y + 18, w - 6, 50))
 
 
@@ -810,9 +822,21 @@ def draw_list_background():
     return img
 
 
+def pad_key(legend, w=PAD_W, h=PAD_H):
+    """A keypad key: the DSKY's light key, as wide as its place, the legend large."""
+    s = SS
+    img = Image.new("RGBA", (w * s, h * s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 0, w * s - 1, h * s - 1], fill=(34, 36, 38, 255))
+    d.rectangle([2 * s, 2 * s, (w - 2) * s - 1, (h - 2) * s - 1], fill=(216, 216, 208, 255))
+    size = 26 if len(legend) == 1 else 16
+    d.text((w / 2 * s, h / 2 * s), legend, font=font("SemiBold", size * s), fill=(20, 20, 20, 255), anchor="mm")
+    return img.resize((w, h), Image.LANCZOS)
+
+
 def draw_debug_background():
     img = paint(W, H, seed=6)
-    for box in (ROWSW, SIDE, SIDE_STATUS):
+    for box in (ROWSW, ADDRW, CSTATUS):
         window(img, box)
     d = ImageDraw.Draw(img)
     x0, x1 = ROWSW[0] + 10, ROWSW[0] + ROWSW[2] - 10
@@ -821,13 +845,7 @@ def draw_debug_background():
         y = ROW_Y0 + r * ROW_H
         d.line([(x0, y), (x1, y)], fill=(18, 34, 24), width=1)
     d.text((ROWSW[0] + 18, ROWSW[1] + HEAD_H / 2), DBG_HEAD, font=font("SemiBold", 17), fill=EL, anchor="lm")
-    tag = font("SemiBold", 10)
-    d.text((SIDE[0] + 12, SIDE[1] + 8), "FREQ", font=tag, fill=(90, 170, 118))
-    d.text((SIDE[0] + 12, SIDE[1] + 96), "RCVR", font=tag, fill=(90, 170, 118))
-    hint = font("Medium", 13)
-    for k, line in enumerate(("IP 1-4: TURN THE WHEEL, OR DOUBLE-TAP", "CALL: THE ADDRESS JOINS RECEIVERS.TXT,",
-                              "LISTED FIRST AS MY", "SAVE LOG: SKYWAVE-LOG.TXT", "BOTH IN SKYWAVE GRABS ON THE DRIVE")):
-        d.text((SIDE[0] + 2, SIDE_STATUS[1] + SIDE_STATUS[3] + 16 + k * 21), line, font=hint, fill=LETTER)
+    d.text((ADDRW[0] + 12, ADDRW[1] + 6), "ADDRESS  IP:PORT", font=font("SemiBold", 10), fill=(90, 170, 118))
     draw_blocks(img, DEBUG_BLOCKS)
     d = ImageDraw.Draw(img)
     seam(d, 420)
@@ -867,7 +885,7 @@ HELP = [
        "a CATEGORY and a STATION. Like what you hear? GRAB saves the last seconds (or bars) as a WAV in the "
        "Skywave Grabs folder at the top of the drive. BACK returns to the last place you stayed. To tune by hand, tap "
        "TUNE and turn the data wheel (or its Q-Link): a STEP each click. Every knob works that way: a tap picks it, "
-       "the wheel turns it."),
+       "the wheel turns it. Every page opens with the wheel on TUNE (the frequency wears its frame)."),
     ("SCOPE", "F2", SCOPE_BLOCKS, [
         ((X0, BAR_TOP + 40, SCOPE_W, BAR_H - 40), "BARS", "signals near the dial; tap one to tune onto it"),
         ((X0, WF_TOP, SCOPE_W, WF_ROWS * WF_ROW_H), "WATERFALL", "the last seven seconds, newest on top"),
@@ -921,37 +939,39 @@ HELP = [
         (SIDE, "REGISTER", "frequency, mode, receiver"),
         (SIDE_STATUS, "STATUS", "what it is doing"),
         (LMETER_GLASS, "S-METER", "how strong; the lamps under it"),
-        (LIST, "LIST", "live, stations, labels, receivers"),
+        (LIST, "LIST", "live, stations, labels, receivers, favs"),
         (CATEGORY, "CATEGORY", "filters STATIONS and LIVE"),
         (REGION, "REGION", "which receivers"),
         (PAGEUP, "PAGE UP", "eight rows up"),
         (PAGEDOWN, "PAGE DOWN", "eight rows down"),
         (BACK, "BACK", "the last place you stayed"),
         (DIG, "DIG", "somewhere in the CATEGORY, at random"),
+        (FAV, "FAV", "keep this place; again: forget it"),
         (LISTEN, "LISTEN", "on: take a slot; off: give it back"),
         (GRAB, "GRAB", "save the last seconds as a WAV"),
-        (GRABLEN, "GRAB LEN", "seconds, or bars at the tempo"),
         (LEVEL, "LEVEL", "volume"),
     ], "LIVE is what this receiver hears now, of the CATEGORY: one sweep of its band, the strongest first, +dB over "
        "the noise. PAGE UP at the top sweeps again. Or the STATIONS of a CATEGORY, the receiver's own LABELS, "
-       "or the RECEIVERS of a REGION (8/8 is full). Tap a row to go there; tap the header and turn the wheel to scroll."),
+       "the RECEIVERS of a REGION (8/8 is full), or your FAVS: FAV keeps the receiver, frequency and mode in "
+       "favourites.txt. Tap a row to go there; tap the header and turn the wheel to scroll."),
     ("CONFIG", "F6", DEBUG_BLOCKS, [
         ((ROWSW[0], ROW_Y0, ROWSW[2], ROW_H * 2), "LINE", "the receiver, its version and channels"),
         ((ROWSW[0], ROW_Y0 + ROW_H * 2, ROWSW[2], ROW_H), "AUDIO", "ADPCM or 16-bit PCM, rate, kbit/s"),
         ((ROWSW[0], ROW_Y0 + ROW_H * 3, ROWSW[2], ROW_H * 2), "BUFFER", "fill, speed trim, dropouts, dBm"),
         ((ROWSW[0], ROW_Y0 + ROW_H * 5, ROWSW[2], ROW_H), "LIMITS", "the owner's time limits"),
         ((ROWSW[0], ROW_Y0 + ROW_H * 6, ROWSW[2], ROW_H * 2), "SCOPE, LIST", "the waterfall; where the list came from"),
-        (IP1, "IP 1-4", "an IPv4 address: the wheel, a step a click"),
-        (PORT, "PORT", "8073 on most; others in receivers.txt"),
-        (CONNECT, "CALL", "add it as MY and point RECEIVER at it"),
-        (SAVELOG, "SAVE LOG", "these lines and the last 500 events"),
+        (ADDRW, "ADDRESS", "as typed: 192.0.2.10:8073"),
+        ((PAD_X, PAD_Y, PAD_DX * 3 + PAD_W, PAD_DY * 3 + PAD_H), "KEYPAD", "digits, . and :, DEL, CLR"),
+        (PAD_KEYS[CONNECT], "CALL", "add it as MY and point RECEIVER at it"),
         (HIFI, "HI-FI", "full 16-bit audio, 4x the data"),
+        (SYNC, "SYNC", "heard only while the MPC plays"),
+        (SAVELOG, "SAVE LOG", "these lines and the last 500 events"),
         (LISTEN, "LISTEN", "on: take a slot; off: give it back"),
         (LEVEL, "LEVEL", "volume"),
-    ], "Your own receivers, and the link as numbers, once a second. Set an "
-       "address with the wheel (tap IP 1, turn; or double-tap it), pick the PORT, press CALL: it is kept in receivers.txt in the Skywave Grabs "
-       "folder and listed first in every REGION as MY; POWER calls it. Host names go in that file by hand, one a line. "
-       "SAVE LOG writes skywave-log.txt there, for a bug report. The manners hold here too."),
+    ], "Your own receivers, and the link as numbers, once a second. Type an address on the keypad "
+       "(:port after it, or 8073) and press CALL: it is kept in receivers.txt in the Skywave Grabs folder and listed "
+       "first in every REGION as MY; POWER calls it. Host names go in that file by hand. SYNC holds the radio silent "
+       "until the MPC plays, for a resample on the downbeat. SAVE LOG writes skywave-log.txt, for a bug report."),
 ]
 HELP_SCALE = 0.62
 HELP_SHOT = (16, 52)                       # where the page's picture sits
@@ -1048,21 +1068,7 @@ def cell_component(kind, w):
         return component([act("Mouse Down", "Q-Link"), act("Double Click", "Show Overlay", ov), act("Enter Pressed", "Show Overlay", ov)], kids)
     if kind == "tune":
         return component([act("Mouse Down", "Q-Link")], [focus(w, h), label("name", "Name", rect(0, VFO + 1, w, h - VFO - 1), skinkit.NAME)])
-    if kind == "plateNum":                    # a plate whose editor is the MPC's number pad
-        c = _kit_cell("plateFree", w)
-        for a in c["actions"]:
-            if a["handler"] == "Show Overlay":
-                a["additionalData"] = "numeric overlay"
-        return c
     return _kit_cell(kind, w)
-
-
-def numeric_overlay():
-    actions = [{"version": 1, "onAction": "Focus Lost", "handler": "Focus Lost", "handleName": "Focus Lost", "additionalData": ""}]
-    data = {"version": 1, "version__dup": 1, "actions": actions, "handleName": "Data"}
-    comp = component([], [entry("overlay", "NumericOverlay", data, rect(0, 0, 1280, 800), focus="Yes")], "ff1e1d1e")
-    comp["ignoreMousePresses"] = True
-    return comp
 
 
 skinkit.cell_component = cell_component
@@ -1073,6 +1079,15 @@ def tune_knobs(blocks):
     return [entry("tune knob", "Image", {"version": 2, "imageType": "FilmStrip", "colour": "0", "image": "vfo.png",
                                          "numFrames": KNOB_FRAMES, "handleName": "Data"}, rect(x + (w - VFO) // 2, y, VFO, VFO),
                   {"Data": "Parameter %d" % TUNEPOS}) for kind, p, x, y, w in cells_xy(blocks) if kind == "tune"]
+
+
+def tune_spot(box, cell_defs):
+    """Over a page's frequency: takes the wheel for Tune. It is the page's first part that takes the wheel,
+    so the page opens tuning, as RADIO does with its TUNE cell first."""
+    x, y, w, h = box
+    name = "tune spot %d %d" % (w, h)
+    cell_defs.setdefault(name, component([], [focus(w, h)]))
+    return entry("tune spot", name, {"version": 1, "handleName": "Data"}, rect(x, y, w, h), {"Data": "Parameter %d" % TUNE}, focus="Yes")
 
 
 # ----- TUI.json --------------------------------------------------------------------------------
@@ -1129,6 +1144,7 @@ def tui(params):
               label("status", "Value", rect(ix + 520, iy, iw - 536, ih), text_style("Titillium Web", "Regular", 20, A_EL, "right verticallyCentred"),
                     {"Data": "Parameter %d" % STATUS})]
     scope += touch_keys(SCOPE_KEYS, params) + tune_knobs(SCOPE_BLOCKS)
+    scope.insert(1, tune_spot((ix + 4, iy + 4, 392, ih - 8), cell_defs))
     scope_tab = control_tab("SCOPE", 1, scope, SCOPE_BLOCKS, cell_defs, params)
 
     # CLEAN: the passband between two amber edges (Pass Hi reveals the fill from the left, Pass Lo
@@ -1156,6 +1172,7 @@ def tui(params):
                            {"version": 1, "onImage": "tile_%s_on.png" % name, "offImage": "tile_%s.png" % name, "indicatorId": 1,
                             "numIndicatorsInGroup": 2, "handleName": "Data"}, rect(x, y, TILE_W, TILE_H), {"Data": "Parameter %d" % p}))
     clean += touch_keys(CLEAN_KEYS, params)
+    clean.insert(1, tune_spot((ix + 4, iy + 4, 392, ih - 8), cell_defs))
     clean_tab = control_tab("CLEAN", 2, clean, CLEAN_BLOCKS, cell_defs, params)
 
     # LIST: the header says which list and where in it (Scroll's text); each row is a component that
@@ -1182,22 +1199,24 @@ def tui(params):
                  text_style("Titillium Web", "Regular", 17, A_EL, "left verticallyCentred"), {"Data": "Parameter %d" % STATUS}),
            thumb_slider("signal", SIGNAL, rect(*LMETER), "Horizontal", "blank.png", "list_meter.png")]
     lst += lamp_tiles(LTILES)
+    lst.insert(1, tune_spot((sx + 4, sy + 4, sw - 8, 92), cell_defs))
     for r in range(ROWS):
         lst.append(entry("row %d" % (r + 1), "list row", {"version": 1, "handleName": "Data"}, rect(rx, ROW_Y0 + r * ROW_H, rw, ROW_H),
                          {"Data": "Parameter %d" % (ROW0 + r)}))      # no wheel focus: it stays on the header
     list_tab = control_tab("LIST", 3, lst, LIST_BLOCKS, cell_defs, params)
 
-    # CONFIG: the lines in the rows' window (their parameters' text), the register and status beside
-    cell_defs["numeric overlay"] = numeric_overlay()
+    # CONFIG: the lines in the rows' window (their parameters' text); beside them the address as
+    # typed, the status, and the keypad: keys that flip their parameters, as the touch keys do
+    ax, ay, aw, ah = ADDRW
     dbg = [image("panel", "debug.png", rect(0, 0, W, H)),
-           label("frequency", "Value", rect(sx + 12, sy + 16, sw - 24, 72), text_style("Nexa", "Light", 42, A_EL, "right verticallyCentred"),
-                 {"Data": "Parameter %d" % DIAL}),
-           label("mode", "Value", rect(sx + 60, sy + 4, sw - 72, 20), text_style("Nexa", "Bold", 15, A_EL_DIM, "right verticallyCentred", "Upper Case"),
-                 {"Data": "Parameter %d" % MODE}),
-           label("receiver", "Value", rect(sx + 12, sy + 108, sw - 24, 34), text_style("Titillium Web", "SemiBold", 19, A_EL, "left verticallyCentred"),
-                 {"Data": "Parameter %d" % RECEIVER}),
-           label("status", "Value", rect(SIDE_STATUS[0] + 12, SIDE_STATUS[1], SIDE_STATUS[2] - 24, SIDE_STATUS[3]),
+           label("address", "Value", rect(ax + 12, ay + 14, aw - 24, ah - 14), text_style("Nexa", "Light", 30, A_EL, "left verticallyCentred"),
+                 {"Data": "Parameter %d" % ADDR}),
+           label("status", "Value", rect(CSTATUS[0] + 12, CSTATUS[1], CSTATUS[2] - 24, CSTATUS[3]),
                  text_style("Titillium Web", "Regular", 17, A_EL, "left verticallyCentred"), {"Data": "Parameter %d" % STATUS})]
+    dbg += touch_keys(PAD_KEYS, params)
+    dbg.append(label("frequency", "Value", rect(*DBG_FREQ), text_style("Nexa", "Light", 30, A_EL, "right verticallyCentred"),
+                     {"Data": "Parameter %d" % DIAL}))
+    dbg.insert(1, tune_spot(DBG_FREQ, cell_defs))
     for r in range(DBG_ROWS):
         dbg.append(label("line %d" % (r + 1), "Value", rect(rx + 18, ROW_Y0 + r * ROW_H, rw - 36, ROW_H),
                          text_style("Titillium Web", "SemiBold", 23, A_EL, "left verticallyCentred"), {"Data": "Parameter %d" % (DBG0 + r)}))
@@ -1255,7 +1274,7 @@ SHOW += [(DBG0 + r, t) for r, t in enumerate(["rx kiwi.example.org:8073", "Kiwi 
                                                "ADPCM 12000 Hz  49 kbit/s", "buffer 0.35 s  speed +0.08%",
                                                "dropouts 0  skips 0  -71 dBm", "limits: idle 30 min, day 0 min",
                                                "waterfall parked  872 labels", "list mirror 3 h  612 + 2 MY"])]
-SHOW += [(IP1, "192"), (IP2, "0"), (IP3, "2"), (IP4, "10"), (PORT, "8073"), (HIFI, "Off")]
+SHOW += [(ADDR, "192.0.2.10:8073_"), (HIFI, "Off"), (SYNC, "Off")]
 
 
 def main():
@@ -1264,8 +1283,9 @@ def main():
     assert params[BIN0]["name"] == "Bin 1", "build first: params.json is older than the scope's parameters"
     assert len(params) > REMOVED and params[REMOVED]["name"] == "Removed", "build first: params.json is older than the clean page"
     assert params[WHEEL]["name"] == "Wheel", "build first: params.json is older than the wheel"
-    assert len(params) == DBG0 + DBG_ROWS and params[TUNE]["name"] == "Tune" and params[WF0]["name"] == "WF 1.1" and params[HIFI]["name"] == "Hi-Fi" \
+    assert params[TUNE]["name"] == "Tune" and params[WF0]["name"] == "WF 1.1" and params[HIFI]["name"] == "Hi-Fi" \
         and params[IP1]["name"] == "IP 1" and params[DBG0]["name"] == "Debug 1", "build first: params.json is older than DEBUG"
+    assert len(params) == KEY0 + len(KEY_NAMES) and params[ADDR]["name"] == "Address" and params[FAV]["name"] == "Fav"         and [params[KEY0 + k]["name"] for k in range(len(KEY_NAMES))] == ["Key " + n for n in KEY_NAMES], "build first: params.json is older than 0.7.1"
     if not land:                        # start() empties skins/: keep the map panel in memory
         assert os.path.exists(os.path.join(OUT, "panel.png")), "no panel.png to keep: give the land file"
         kept = Image.open(os.path.join(OUT, "panel.png"))
@@ -1297,6 +1317,11 @@ def main():
     dsky_key("DIG").save(os.path.join(OUT, "dig.png"))
     dsky_key("CALL").save(os.path.join(OUT, "call.png"))
     dsky_key("LOG").save(os.path.join(OUT, "log.png"))
+    dsky_key("FAV").save(os.path.join(OUT, "fav.png"))
+    for p, box in PAD_KEYS.items():
+        name = "pad_call.png" if p == CONNECT else "pad_%d.png" % (p - KEY0)
+        pad_key("CALL" if p == CONNECT else KEY_NAMES[p - KEY0], box[2], box[3]).save(os.path.join(OUT, name))
+        KEY_IMG[p] = name
     for p, (img, name) in {SEEKDOWN: (dsky_key("SEEK", "left", KEY_W, 52), "seek_down_top.png"),
                            SEEKUP: (dsky_key("SEEK", "right", KEY_W, 52), "seek_up_top.png"),
                            BACK: (dsky_key("BACK", "left", KEY_W, 52), "back_top.png"),
@@ -1323,10 +1348,8 @@ def main():
     params[WHEEL]["choices"] = [str(k) for k in range(-16, 17)]   # read as an int; its steps make the data wheel go a row a step
     params[TUNE]["choices"] = [str(k) for k in range(-16, 17)]    # and Tune a STEP a step
     params[PEAK]["choices"] = []        # its text is the peak's: the host's sample of it is no list of choices
-    for p in range(DBG0, DBG0 + DBG_ROWS):
+    for p in list(range(DBG0, DBG0 + DBG_ROWS)) + [ADDR]:
         params[p]["choices"] = []       # lines of text: no list of choices
-    for p in (IP1, IP2, IP3, IP4):
-        params[p]["choices"] = [str(n) for n in range(256)]   # 256 steps: the wheel lands on every octet
     tabs, cell_defs = tui(params)
     write_tui(os.path.join(OUT, "TUI.json"), tabs, cell_defs, params)
     for k in range(len(HELP)):          # the pages as drawn so far, then the help over them
